@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://aqmedtech-website.pages.dev/sitemap.xml
+Sitemap: https://aqmedtech-website.abdullahiabdulqaharak.workers.dev/sitemap.xml
