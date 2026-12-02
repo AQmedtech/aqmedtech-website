@@ -1,5 +1,13 @@
 import React from 'react';
-import { SITE_CONFIG, compressImageFile } from '../data/seedData';
+import { SITE_CONFIG } from '../data/seedData';
+import {
+  supabase,
+  uploadMediaImage,
+  mapPortfolioFromDb,
+  mapAdFromDb,
+  mapArticleFromDb,
+  mapContributorFromDb,
+} from '../lib/supabase';
 
 export const AdminPortal = ({
   articles,
@@ -15,7 +23,9 @@ export const AdminPortal = ({
 }) => {
   const [role, setRole] = React.useState(null);
   const [activeTab, setActiveTab] = React.useState('write');
+  const [email, setEmail] = React.useState('');
   const [passcode, setPasscode] = React.useState('');
+  const [authLoading, setAuthLoading] = React.useState(false);
   const [error, setError] = React.useState('');
 
   const [contributorSubTab, setContributorSubTab] = React.useState('login');
@@ -41,13 +51,7 @@ export const AdminPortal = ({
   });
   const [articleSuccess, setArticleSuccess] = React.useState(false);
 
-  const [leads, setLeads] = React.useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('aqmt_leads') || '[]');
-    } catch (e) {
-      return [];
-    }
-  });
+  const [leads, setLeads] = React.useState([]);
 
   const emptyAdForm = {
     title: '',
@@ -84,17 +88,83 @@ export const AdminPortal = ({
 
   const portalMode = portalType || (window.location.hash === '#contributor' ? 'contributor' : 'admin');
 
-  const handleLogin = (e) => {
+  const loadAdminPrivateData = React.useCallback(async () => {
+    try {
+      const [{ data: pendingArts }, { data: contribs }, { data: dbLeads }] = await Promise.all([
+        supabase.from('articles').select('*').order('created_at', { ascending: false }),
+        supabase.from('contributors').select('*').order('created_at', { ascending: false }),
+        supabase.from('leads').select('*').order('created_at', { ascending: false }),
+      ]);
+      if (pendingArts && onUpdateArticles) {
+        const { data: comments } = await supabase.from('article_comments').select('*').order('created_at', { ascending: true });
+        const { data: engagement } = await supabase.from('article_engagement').select('*');
+        onUpdateArticles(pendingArts.map((a) => mapArticleFromDb(a, comments || [], engagement || [])));
+      }
+      if (contribs && onUpdateContributors) {
+        onUpdateContributors(contribs.map(mapContributorFromDb));
+      }
+      if (dbLeads) {
+        setLeads(
+          dbLeads.map((l) => ({
+            id: l.id,
+            service: l.service,
+            name: l.name,
+            email: l.email,
+            phone: l.phone,
+            budget: l.budget,
+            details: l.details,
+            date: l.created_at,
+          }))
+        );
+      }
+    } catch (err) {}
+  }, []);
+
+  React.useEffect(() => {
+    if (portalMode !== 'admin') return;
+    supabase.auth.getSession().then(async ({ data }) => {
+      const user = data?.session?.user;
+      if (user) {
+        const { data: adminRow } = await supabase.from('admin_users').select('user_id').eq('user_id', user.id).maybeSingle();
+        if (adminRow) {
+          setRole('admin');
+          loadAdminPrivateData();
+        }
+      }
+    });
+  }, [portalMode, loadAdminPrivateData]);
+
+  const handleLogin = async (e) => {
     e.preventDefault();
-    const code = passcode.trim();
+    setError('');
     if (portalMode === 'admin') {
-      if (code === SITE_CONFIG.adminPassword) {
+      setAuthLoading(true);
+      try {
+        const { data, error: signInErr } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password: passcode,
+        });
+        if (signInErr) {
+          setError(signInErr.message || 'Invalid Admin email or password.');
+          setAuthLoading(false);
+          return;
+        }
+        const { data: adminRow } = await supabase.from('admin_users').select('user_id').eq('user_id', data.user.id).maybeSingle();
+        if (!adminRow) {
+          await supabase.auth.signOut();
+          setError('Signed in, but this account is not authorized in admin_users.');
+          setAuthLoading(false);
+          return;
+        }
         setRole('admin');
-        setError('');
-      } else {
-        setError('Access Denied. Invalid Admin Master Password.');
+        await loadAdminPrivateData();
+      } catch (err) {
+        setError('Unable to sign in. Please check your connection.');
+      } finally {
+        setAuthLoading(false);
       }
     } else {
+      const code = passcode.trim();
       if (code === SITE_CONFIG.doctorPassword) {
         setRole('doctor');
         setError('');
@@ -104,7 +174,7 @@ export const AdminPortal = ({
     }
   };
 
-  const handleRegisterContributor = (e) => {
+  const handleRegisterContributor = async (e) => {
     e.preventDefault();
     let calculatedRole = 'Tech & Systems Specialist';
     if (regForm.pillar === 'business') {
@@ -136,6 +206,20 @@ export const AdminPortal = ({
       status: 'pending',
       date: 'Just now',
     };
+
+    try {
+      await supabase.from('contributors').insert({
+        name: newContrib.name,
+        email: newContrib.email,
+        pillar: newContrib.pillar,
+        role_name: newContrib.roleName,
+        credentials: newContrib.credentials,
+        license_or_link: newContrib.licenseOrLink,
+        bio: newContrib.bio,
+        status: 'pending',
+      });
+    } catch (err) {}
+
     if (onUpdateContributors) {
       onUpdateContributors([newContrib, ...contributors]);
     }
@@ -144,33 +228,66 @@ export const AdminPortal = ({
     setTimeout(() => setRegSuccess(false), 9000);
   };
 
-  const handleApproveContributor = (id) => {
+  const handleApproveContributor = async (id) => {
+    try {
+      await supabase.from('contributors').update({ status: 'approved' }).eq('id', id);
+    } catch (err) {}
     if (onUpdateContributors) {
       onUpdateContributors(contributors.map((c) => (c.id === id ? { ...c, status: 'approved' } : c)));
     }
   };
 
-  const handleRejectContributor = (id) => {
+  const handleRejectContributor = async (id) => {
+    try {
+      await supabase.from('contributors').delete().eq('id', id);
+    } catch (err) {}
     if (onUpdateContributors) {
       onUpdateContributors(contributors.filter((c) => c.id !== id));
     }
   };
 
-  const handlePublishArticle = (e) => {
+  const handlePublishArticle = async (e) => {
     e.preventDefault();
     const wordCount = articleForm.content.split(/\s+/).length;
     const status = role === 'admin' ? 'approved' : 'pending';
-    const newArt = {
+    const readTime = `${Math.max(1, Math.ceil(wordCount / 180))} min`;
+    const pubDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    let savedArt = {
       id: Date.now(),
       ...articleForm,
       status,
-      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-      readTime: `${Math.max(1, Math.ceil(wordCount / 180))} min`,
+      date: pubDate,
+      readTime,
       views: 0,
       likes: 0,
       comments: [],
     };
-    onUpdateArticles([newArt, ...articles]);
+
+    try {
+      const { data } = await supabase
+        .from('articles')
+        .insert({
+          title: articleForm.title.trim(),
+          category: articleForm.category,
+          author_name: articleForm.authorName.trim(),
+          author_credential: articleForm.authorCredential.trim(),
+          author_role: articleForm.authorRole,
+          author_bio: articleForm.authorBio?.trim() || null,
+          status,
+          read_time: readTime,
+          published_date: pubDate,
+          cover_image: articleForm.coverImage.trim(),
+          content: articleForm.content.trim(),
+        })
+        .select()
+        .single();
+      if (data) {
+        savedArt = mapArticleFromDb(data, [], []);
+      }
+    } catch (err) {}
+
+    onUpdateArticles([savedArt, ...articles]);
     setArticleForm({
       title: '',
       category: 'Health & Medicine',
@@ -185,11 +302,17 @@ export const AdminPortal = ({
     setTimeout(() => setArticleSuccess(false), 4000);
   };
 
-  const handleApproveArticle = (articleId) => {
+  const handleApproveArticle = async (articleId) => {
+    try {
+      await supabase.from('articles').update({ status: 'approved' }).eq('id', articleId);
+    } catch (err) {}
     onUpdateArticles(articles.map((a) => (a.id === articleId ? { ...a, status: 'approved' } : a)));
   };
 
-  const handleRejectArticle = (articleId) => {
+  const handleRejectArticle = async (articleId) => {
+    try {
+      await supabase.from('articles').delete().eq('id', articleId);
+    } catch (err) {}
     onUpdateArticles(articles.filter((a) => a.id !== articleId));
   };
 
@@ -216,10 +339,28 @@ export const AdminPortal = ({
     setAdForm(emptyAdForm);
   };
 
-  const handleAddAd = (e) => {
+  const handleAddAd = async (e) => {
     e.preventDefault();
     const cleanWhatsapp = adForm.sellerWhatsapp.replace(/[^0-9]/g, '');
+    const payload = {
+      title: adForm.title.trim(),
+      price: adForm.price.trim(),
+      price_usd: adForm.priceUSD.trim() || null,
+      category: adForm.category,
+      location: adForm.location.trim() || null,
+      duration: adForm.duration || null,
+      description: adForm.description.trim(),
+      seller_name: adForm.sellerName.trim(),
+      seller_whatsapp: cleanWhatsapp,
+      image_url: adForm.imageUrl.trim(),
+      product_url: adForm.productUrl.trim() || null,
+      featured: true,
+    };
+
     if (editingAdId) {
+      try {
+        await supabase.from('ads').update(payload).eq('id', editingAdId);
+      } catch (err) {}
       const updated = ads.map((a) =>
         a.id === editingAdId
           ? {
@@ -232,17 +373,28 @@ export const AdminPortal = ({
       onUpdateAds(updated);
       setEditingAdId(null);
     } else {
-      const newAd = {
+      let newAd = {
         id: Date.now(),
         ...adForm,
         sellerWhatsapp: cleanWhatsapp,
         featured: true,
       };
+      try {
+        const { data } = await supabase.from('ads').insert(payload).select().single();
+        if (data) newAd = mapAdFromDb(data);
+      } catch (err) {}
       onUpdateAds([newAd, ...ads]);
     }
     setAdForm(emptyAdForm);
     setAdSuccess(true);
     setTimeout(() => setAdSuccess(false), 3000);
+  };
+
+  const handleDeleteAd = async (adId) => {
+    try {
+      await supabase.from('ads').delete().eq('id', adId);
+    } catch (err) {}
+    onUpdateAds(ads.filter((a) => a.id !== adId));
   };
 
   const handleStartEditProject = (proj) => {
@@ -267,72 +419,88 @@ export const AdminPortal = ({
     setProjForm(emptyProjForm);
   };
 
-  const handleAddProject = (e) => {
+  const handleAddProject = async (e) => {
     e.preventDefault();
     const currentList = portfolio || [];
     const parsedTags = projForm.tags ? projForm.tags.split(',').map((t) => t.trim()).filter(Boolean) : ['React', 'Next.js', 'Tailwind'];
-    let updated;
+    const payload = {
+      title: projForm.title.trim(),
+      subtitle: projForm.subtitle ? projForm.subtitle.trim() : projForm.client ? `Client: ${projForm.client.trim()}` : 'Custom Application',
+      category: projForm.category,
+      client: projForm.client ? projForm.client.trim() : 'Confidential Client',
+      duration: projForm.duration ? projForm.duration.trim() : '4 Weeks',
+      metrics: projForm.metrics ? projForm.metrics.trim() : '100% Satisfaction',
+      tech_stack: parsedTags,
+      description: projForm.description.trim(),
+      live_url: projForm.liveUrl ? projForm.liveUrl.trim() : null,
+      image_url: projForm.imageUrl ? projForm.imageUrl.trim() : 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600',
+      featured: true,
+      year: new Date().getFullYear(),
+    };
 
+    let updated;
     if (editingProjId) {
+      try {
+        await supabase.from('portfolio').update(payload).eq('id', editingProjId);
+      } catch (err) {}
       updated = currentList.map((p) =>
         p.id === editingProjId
           ? {
               ...p,
-              title: projForm.title.trim(),
-              subtitle: projForm.subtitle ? projForm.subtitle.trim() : p.subtitle || 'Custom Application',
-              category: projForm.category,
-              client: projForm.client ? projForm.client.trim() : p.client || 'Confidential Client',
-              duration: projForm.duration ? projForm.duration.trim() : p.duration || '4 Weeks',
-              metrics: projForm.metrics ? projForm.metrics.trim() : p.metrics || '100% Satisfaction',
+              title: payload.title,
+              subtitle: payload.subtitle,
+              category: payload.category,
+              client: payload.client,
+              duration: payload.duration,
+              metrics: payload.metrics,
               techStack: parsedTags,
-              description: projForm.description.trim(),
-              liveUrl: projForm.liveUrl ? projForm.liveUrl.trim() : '',
-              imageUrl: projForm.imageUrl ? projForm.imageUrl.trim() : p.imageUrl || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600',
+              description: payload.description,
+              liveUrl: payload.live_url || '',
+              imageUrl: payload.image_url,
             }
           : p
       );
       setEditingProjId(null);
     } else {
-      const newProj = {
+      let newProj = {
         id: Date.now(),
-        title: projForm.title.trim(),
-        subtitle: projForm.subtitle ? projForm.subtitle.trim() : projForm.client ? `Client: ${projForm.client.trim()}` : 'Custom Application',
-        category: projForm.category,
-        client: projForm.client ? projForm.client.trim() : 'Confidential Client',
-        duration: projForm.duration ? projForm.duration.trim() : '4 Weeks',
-        metrics: projForm.metrics ? projForm.metrics.trim() : '100% Satisfaction',
+        title: payload.title,
+        subtitle: payload.subtitle,
+        category: payload.category,
+        client: payload.client,
+        duration: payload.duration,
+        metrics: payload.metrics,
         techStack: parsedTags,
-        description: projForm.description.trim(),
-        liveUrl: projForm.liveUrl ? projForm.liveUrl.trim() : '',
-        imageUrl: projForm.imageUrl ? projForm.imageUrl.trim() : 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600',
+        description: payload.description,
+        liveUrl: payload.live_url || '',
+        imageUrl: payload.image_url,
         featured: true,
-        year: new Date().getFullYear(),
+        year: payload.year,
       };
+      try {
+        const { data } = await supabase.from('portfolio').insert(payload).select().single();
+        if (data) newProj = mapPortfolioFromDb(data);
+      } catch (err) {}
       updated = [newProj, ...currentList];
     }
 
     if (onUpdatePortfolio) {
       onUpdatePortfolio(updated);
-    } else {
-      try {
-        localStorage.setItem('aqmt_portfolio', JSON.stringify(updated));
-      } catch (err) {}
     }
     setProjForm(emptyProjForm);
     setProjSuccess(true);
     setTimeout(() => setProjSuccess(false), 4000);
   };
 
-  const handleDeleteProject = (projId) => {
+  const handleDeleteProject = async (projId) => {
     if (!window.confirm('Are you sure you want to remove this project from your portfolio?')) return;
+    try {
+      await supabase.from('portfolio').delete().eq('id', projId);
+    } catch (err) {}
     const currentList = portfolio || [];
     const updated = currentList.filter((p) => p.id !== projId);
     if (onUpdatePortfolio) {
       onUpdatePortfolio(updated);
-    } else {
-      try {
-        localStorage.setItem('aqmt_portfolio', JSON.stringify(updated));
-      } catch (err) {}
     }
   };
 
@@ -348,7 +516,7 @@ export const AdminPortal = ({
           </h2>
           <p className="text-slate-500 text-xs text-center mb-6">
             {portalMode === 'admin'
-              ? 'Private master portal for Executive Agency control. Enter Admin Password.'
+              ? 'Secured by Supabase Auth. Sign in with your Admin email and password.'
               : 'Multi-disciplinary publishing desk for Doctors, Tech Innovators & Business Strategists.'}
           </p>
 
@@ -383,6 +551,16 @@ export const AdminPortal = ({
 
           {portalMode === 'admin' || contributorSubTab === 'login' ? (
             <form onSubmit={handleLogin} className="space-y-4">
+              {portalMode === 'admin' && (
+                <input
+                  type="email"
+                  required
+                  placeholder="Admin Email (e.g. abdullahiabdulqaharak@gmail.com)"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm"
+                />
+              )}
               <input
                 type="password"
                 required
@@ -392,8 +570,12 @@ export const AdminPortal = ({
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm text-center font-mono tracking-widest text-lg"
               />
               {error && <p className="text-xs text-red-600 font-semibold bg-red-50 p-2.5 rounded-lg border border-red-200 text-center">{error}</p>}
-              <button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow">
-                {portalMode === 'admin' ? 'Unlock Admin Command →' : 'Unlock Author Studio →'}
+              <button
+                type="submit"
+                disabled={authLoading}
+                className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow"
+              >
+                {authLoading ? 'Signing in...' : portalMode === 'admin' ? 'Unlock Admin Command →' : 'Unlock Author Studio →'}
               </button>
             </form>
           ) : (
@@ -528,7 +710,7 @@ export const AdminPortal = ({
           <div className="flex items-center gap-2 mb-1">
             {role === 'admin' ? (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                🛡️ Administrator Command
+                🛡️ Administrator Command (Supabase Live)
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800 border border-teal-200">
@@ -542,7 +724,8 @@ export const AdminPortal = ({
           </p>
         </div>
         <button
-          onClick={() => {
+          onClick={async () => {
+            if (role === 'admin') await supabase.auth.signOut();
             setRole(null);
             onExit();
           }}
@@ -573,7 +756,10 @@ export const AdminPortal = ({
               {articles.filter((a) => a.status === 'pending').length > 0 && <span className="ml-1.5 w-2 h-2 rounded-full bg-red-500 inline-block animate-ping" />}
             </button>
             <button
-              onClick={() => setActiveTab('contributors')}
+              onClick={() => {
+                loadAdminPrivateData();
+                setActiveTab('contributors');
+              }}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition-all relative ${
                 activeTab === 'contributors' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
               }`}
@@ -599,9 +785,7 @@ export const AdminPortal = ({
             </button>
             <button
               onClick={() => {
-                try {
-                  setLeads(JSON.parse(localStorage.getItem('aqmt_leads') || '[]'));
-                } catch (e) {}
+                loadAdminPrivateData();
                 setActiveTab('leads');
               }}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
@@ -731,10 +915,10 @@ export const AdminPortal = ({
                       const file = e.target.files[0];
                       if (file) {
                         try {
-                          const compressed = await compressImageFile(file, 1200, 0.75);
-                          setArticleForm((p) => ({ ...p, coverImage: compressed }));
+                          const url = await uploadMediaImage(file, 'articles', 1200);
+                          setArticleForm((p) => ({ ...p, coverImage: url }));
                         } catch (err) {
-                          console.error('Compression failed', err);
+                          console.error('Upload failed', err);
                         }
                       }
                     }}
@@ -1106,10 +1290,10 @@ export const AdminPortal = ({
                       const file = e.target.files[0];
                       if (file) {
                         try {
-                          const compressed = await compressImageFile(file, 800, 0.75);
-                          setAdForm((p) => ({ ...p, imageUrl: compressed }));
+                          const url = await uploadMediaImage(file, 'ads', 800);
+                          setAdForm((p) => ({ ...p, imageUrl: url }));
                         } catch (err) {
-                          console.error('Compression failed', err);
+                          console.error('Upload failed', err);
                         }
                       }
                     }}
@@ -1159,7 +1343,7 @@ export const AdminPortal = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onUpdateAds(ads.filter((a) => a.id !== ad.id))}
+                    onClick={() => handleDeleteAd(ad.id)}
                     className="px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-bold"
                   >
                     Delete
@@ -1308,10 +1492,10 @@ export const AdminPortal = ({
                       const file = e.target.files[0];
                       if (file) {
                         try {
-                          const compressed = await compressImageFile(file, 1000, 0.75);
-                          setProjForm((p) => ({ ...p, imageUrl: compressed }));
+                          const url = await uploadMediaImage(file, 'portfolio', 1000);
+                          setProjForm((p) => ({ ...p, imageUrl: url }));
                         } catch (err) {
-                          console.error('Compression failed', err);
+                          console.error('Upload failed', err);
                         }
                       }
                     }}
@@ -1402,7 +1586,10 @@ export const AdminPortal = ({
             </div>
             {leads.length > 0 && (
               <button
-                onClick={() => {
+                onClick={async () => {
+                  try {
+                    await supabase.from('leads').delete().neq('id', 0);
+                  } catch (err) {}
                   localStorage.removeItem('aqmt_leads');
                   setLeads([]);
                 }}

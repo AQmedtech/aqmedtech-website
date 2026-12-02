@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icons } from './Icons';
 import { SITE_CONFIG } from '../data/seedData';
+import { supabase } from '../lib/supabase';
 
 export const HireModal = ({ isOpen, onClose, initialType }) => {
   const [step, setStep] = React.useState(1);
@@ -38,9 +39,19 @@ export const HireModal = ({ isOpen, onClose, initialType }) => {
     window.open(`https://wa.me/${SITE_CONFIG.whatsappNumber}?text=${msg}`, '_blank');
   };
 
-  const handleSubmitDashboard = (e) => {
+  const handleSubmitDashboard = async (e) => {
     e.preventDefault();
     const lead = { id: Date.now(), service: selectedService, ...form, date: new Date().toISOString() };
+    try {
+      await supabase.from('leads').insert({
+        service: selectedService,
+        name: form.name.trim(),
+        email: form.email.trim() || null,
+        phone: form.phone.trim(),
+        budget: form.budget || null,
+        details: form.details.trim() || null,
+      });
+    } catch (err) {}
     try {
       const existing = JSON.parse(localStorage.getItem('aqmt_leads') || '[]');
       localStorage.setItem('aqmt_leads', JSON.stringify([...existing, lead]));

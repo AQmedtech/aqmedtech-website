@@ -1,6 +1,7 @@
 import React from 'react';
 import { Icons } from './Icons';
 import { SITE_CONFIG } from '../data/seedData';
+import { supabase, getClientToken } from '../lib/supabase';
 
 export const Navbar = ({ currentPage, onNavigate, onOpenModal }) => {
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -662,11 +663,16 @@ export const ArticleReader = ({ article, ads, onBack, onUpdateArticle, onOpenMod
         if (onUpdateArticle) {
           onUpdateArticle({ ...article, views: nextViews });
         }
+        const token = getClientToken();
+        supabase.from('article_engagement').upsert(
+          { article_id: article.id, client_token: token, kind: 'view' },
+          { onConflict: 'article_id,client_token,kind' }
+        );
       }
     } catch (e) {}
   }, [article.id]);
 
-  const handleToggleLike = () => {
+  const handleToggleLike = async () => {
     const nextLiked = !liked;
     const nextCount = nextLiked ? likesCount + 1 : Math.max(0, likesCount - 1);
     setLiked(nextLiked);
@@ -677,24 +683,47 @@ export const ArticleReader = ({ article, ads, onBack, onUpdateArticle, onOpenMod
     if (onUpdateArticle) {
       onUpdateArticle({ ...article, likes: nextCount });
     }
+    try {
+      const token = getClientToken();
+      if (nextLiked) {
+        await supabase.from('article_engagement').upsert(
+          { article_id: article.id, client_token: token, kind: 'like' },
+          { onConflict: 'article_id,client_token,kind' }
+        );
+      } else {
+        await supabase
+          .from('article_engagement')
+          .delete()
+          .eq('article_id', article.id)
+          .eq('client_token', token)
+          .eq('kind', 'like');
+      }
+    } catch (e) {}
   };
 
   const shareMsg = encodeURIComponent(`📰 "${article.title}" — Read this medical & tech article on AQMedTech!`);
   const handleShare = () => window.open(`https://wa.me/?text=${shareMsg}`, '_blank');
 
-  const handleComment = (e) => {
+  const handleComment = async (e) => {
     e.preventDefault();
     if (!newComment.name.trim() || !newComment.text.trim()) return;
     const comment = {
       id: Date.now(),
-      name: newComment.name,
-      text: newComment.text,
+      name: newComment.name.trim(),
+      text: newComment.text.trim(),
       date: 'Just now',
       authorReply: null,
     };
     const updated = [...comments, comment];
     setComments(updated);
     if (onUpdateArticle) onUpdateArticle({ ...article, comments: updated });
+    try {
+      await supabase.from('article_comments').insert({
+        article_id: article.id,
+        name: comment.name,
+        text: comment.text,
+      });
+    } catch (err) {}
     setNewComment({ name: '', text: '' });
     setSubmitted(true);
     setTimeout(() => setSubmitted(false), 3000);

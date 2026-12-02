@@ -11,6 +11,12 @@ import {
   initializeData,
 } from './data/seedData';
 import {
+  supabase,
+  mapPortfolioFromDb,
+  mapAdFromDb,
+  mapArticleFromDb,
+} from './lib/supabase';
+import {
   Navbar,
   Hero,
   Services,
@@ -24,10 +30,6 @@ import { AdminPortal } from './components/AdminPortal';
 import { HireModal } from './components/HireModal';
 
 const App = () => {
-  React.useEffect(() => {
-    initializeData();
-  }, []);
-
   const [currentPage, setCurrentPage] = React.useState('home');
   const [portalType, setPortalType] = React.useState('admin');
   const [modalOpen, setModalOpen] = React.useState(false);
@@ -37,6 +39,39 @@ const App = () => {
   const [articles, setArticles] = React.useState(() => loadData('aqmt_articles', SEED_ARTICLES));
   const [portfolio, setPortfolio] = React.useState(() => loadData('aqmt_portfolio', PORTFOLIO_PROJECTS));
   const [contributors, setContributors] = React.useState(() => loadData('aqmt_contributors', SEED_CONTRIBUTORS));
+
+  React.useEffect(() => {
+    initializeData();
+    const fetchLiveSupabaseData = async () => {
+      try {
+        const [{ data: dbPortfolio }, { data: dbAds }, { data: dbArticles }, { data: dbComments }, { data: dbEngagement }] =
+          await Promise.all([
+            supabase.from('portfolio').select('*').order('created_at', { ascending: false }),
+            supabase.from('ads').select('*').order('created_at', { ascending: false }),
+            supabase.from('articles').select('*').order('created_at', { ascending: false }),
+            supabase.from('article_comments').select('*').order('created_at', { ascending: true }),
+            supabase.from('article_engagement').select('*'),
+          ]);
+
+        if (dbPortfolio && dbPortfolio.length > 0) {
+          const mappedPort = dbPortfolio.map(mapPortfolioFromDb);
+          setPortfolio(mappedPort);
+          saveData('aqmt_portfolio', mappedPort);
+        }
+        if (dbAds && dbAds.length > 0) {
+          const mappedAds = dbAds.map(mapAdFromDb);
+          setAds(mappedAds);
+          saveData('aqmt_ads', mappedAds);
+        }
+        if (dbArticles && dbArticles.length > 0) {
+          const mappedArts = dbArticles.map((a) => mapArticleFromDb(a, dbComments || [], dbEngagement || []));
+          setArticles(mappedArts);
+          saveData('aqmt_articles', mappedArts);
+        }
+      } catch (err) {}
+    };
+    fetchLiveSupabaseData();
+  }, []);
 
   const updateAds = (newAds) => {
     setAds(newAds);
