@@ -1,0 +1,1458 @@
+import React from 'react';
+import { SITE_CONFIG, compressImageFile } from '../data/seedData';
+
+export const AdminPortal = ({
+  articles,
+  ads,
+  portfolio,
+  contributors = [],
+  portalType,
+  onUpdateArticles,
+  onUpdateAds,
+  onUpdatePortfolio,
+  onUpdateContributors,
+  onExit,
+}) => {
+  const [role, setRole] = React.useState(null);
+  const [activeTab, setActiveTab] = React.useState('write');
+  const [passcode, setPasscode] = React.useState('');
+  const [error, setError] = React.useState('');
+
+  const [contributorSubTab, setContributorSubTab] = React.useState('login');
+  const [regForm, setRegForm] = React.useState({
+    name: '',
+    email: '',
+    pillar: 'medical',
+    credentials: '',
+    licenseOrLink: '',
+    bio: '',
+  });
+  const [regSuccess, setRegSuccess] = React.useState(false);
+
+  const [articleForm, setArticleForm] = React.useState({
+    title: '',
+    category: 'Health & Medicine',
+    authorName: '',
+    authorCredential: '',
+    authorRole: 'verified-doctor',
+    authorBio: '',
+    coverImage: '',
+    content: '',
+  });
+  const [articleSuccess, setArticleSuccess] = React.useState(false);
+
+  const [leads, setLeads] = React.useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('aqmt_leads') || '[]');
+    } catch (e) {
+      return [];
+    }
+  });
+
+  const emptyAdForm = {
+    title: '',
+    price: '',
+    priceUSD: '',
+    category: 'Medical Equipment',
+    location: '',
+    duration: '30 Days (Active)',
+    description: '',
+    sellerName: '',
+    sellerWhatsapp: '',
+    imageUrl: '',
+    productUrl: '',
+  };
+  const [adForm, setAdForm] = React.useState(emptyAdForm);
+  const [adSuccess, setAdSuccess] = React.useState(false);
+  const [editingAdId, setEditingAdId] = React.useState(null);
+
+  const emptyProjForm = {
+    title: '',
+    subtitle: '',
+    category: 'Health-Tech & Medical Apps',
+    client: '',
+    duration: '',
+    metrics: '',
+    tags: '',
+    description: '',
+    liveUrl: '',
+    imageUrl: '',
+  };
+  const [projForm, setProjForm] = React.useState(emptyProjForm);
+  const [projSuccess, setProjSuccess] = React.useState(false);
+  const [editingProjId, setEditingProjId] = React.useState(null);
+
+  const portalMode = portalType || (window.location.hash === '#contributor' ? 'contributor' : 'admin');
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    const code = passcode.trim();
+    if (portalMode === 'admin') {
+      if (code === SITE_CONFIG.adminPassword) {
+        setRole('admin');
+        setError('');
+      } else {
+        setError('Access Denied. Invalid Admin Master Password.');
+      }
+    } else {
+      if (code === SITE_CONFIG.doctorPassword) {
+        setRole('doctor');
+        setError('');
+      } else {
+        setError('Access Denied. Invalid Writer / Contributor Invite Passcode.');
+      }
+    }
+  };
+
+  const handleRegisterContributor = (e) => {
+    e.preventDefault();
+    let calculatedRole = 'Tech & Systems Specialist';
+    if (regForm.pillar === 'business') {
+      calculatedRole = 'Business Growth Strategist';
+    } else if (regForm.pillar === 'medical') {
+      const creds = (regForm.credentials || '').toLowerCase();
+      if (creds.includes('student') || creds.includes('scholar') || creds.includes('mbbs student')) {
+        calculatedRole = 'Medical Scholar / Student';
+      } else if (creds.includes('nurse') || creds.includes('rn') || creds.includes('midwife')) {
+        calculatedRole = 'Registered Nurse / Midwife';
+      } else if (creds.includes('pharm') || creds.includes('pharmacist')) {
+        calculatedRole = 'Clinical Pharmacist';
+      } else if (creds.includes('lab') || creds.includes('mls') || creds.includes('medlab')) {
+        calculatedRole = 'Medical Laboratory Scientist';
+      } else {
+        calculatedRole = 'Healthcare & Medical Professional';
+      }
+    }
+
+    const newContrib = {
+      id: Date.now(),
+      name: regForm.name.trim(),
+      email: regForm.email.trim(),
+      pillar: regForm.pillar,
+      roleName: calculatedRole,
+      credentials: regForm.credentials.trim(),
+      licenseOrLink: regForm.licenseOrLink.trim(),
+      bio: regForm.bio.trim(),
+      status: 'pending',
+      date: 'Just now',
+    };
+    if (onUpdateContributors) {
+      onUpdateContributors([newContrib, ...contributors]);
+    }
+    setRegSuccess(true);
+    setRegForm({ name: '', email: '', pillar: 'medical', credentials: '', licenseOrLink: '', bio: '' });
+    setTimeout(() => setRegSuccess(false), 9000);
+  };
+
+  const handleApproveContributor = (id) => {
+    if (onUpdateContributors) {
+      onUpdateContributors(contributors.map((c) => (c.id === id ? { ...c, status: 'approved' } : c)));
+    }
+  };
+
+  const handleRejectContributor = (id) => {
+    if (onUpdateContributors) {
+      onUpdateContributors(contributors.filter((c) => c.id !== id));
+    }
+  };
+
+  const handlePublishArticle = (e) => {
+    e.preventDefault();
+    const wordCount = articleForm.content.split(/\s+/).length;
+    const status = role === 'admin' ? 'approved' : 'pending';
+    const newArt = {
+      id: Date.now(),
+      ...articleForm,
+      status,
+      date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+      readTime: `${Math.max(1, Math.ceil(wordCount / 180))} min`,
+      views: 0,
+      likes: 0,
+      comments: [],
+    };
+    onUpdateArticles([newArt, ...articles]);
+    setArticleForm({
+      title: '',
+      category: 'Health & Medicine',
+      authorName: '',
+      authorCredential: '',
+      authorRole: 'verified-doctor',
+      authorBio: '',
+      coverImage: '',
+      content: '',
+    });
+    setArticleSuccess(true);
+    setTimeout(() => setArticleSuccess(false), 4000);
+  };
+
+  const handleApproveArticle = (articleId) => {
+    onUpdateArticles(articles.map((a) => (a.id === articleId ? { ...a, status: 'approved' } : a)));
+  };
+
+  const handleRejectArticle = (articleId) => {
+    onUpdateArticles(articles.filter((a) => a.id !== articleId));
+  };
+
+  const handleStartEditAd = (ad) => {
+    setEditingAdId(ad.id);
+    setAdForm({
+      title: ad.title || '',
+      price: ad.price || '',
+      priceUSD: ad.priceUSD || '',
+      category: ad.category || 'Medical Equipment',
+      location: ad.location || '',
+      duration: ad.duration || '30 Days (Active)',
+      description: ad.description || '',
+      sellerName: ad.sellerName || '',
+      sellerWhatsapp: ad.sellerWhatsapp || '',
+      imageUrl: ad.imageUrl || '',
+      productUrl: ad.productUrl || '',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCancelEditAd = () => {
+    setEditingAdId(null);
+    setAdForm(emptyAdForm);
+  };
+
+  const handleAddAd = (e) => {
+    e.preventDefault();
+    const cleanWhatsapp = adForm.sellerWhatsapp.replace(/[^0-9]/g, '');
+    if (editingAdId) {
+      const updated = ads.map((a) =>
+        a.id === editingAdId
+          ? {
+              ...a,
+              ...adForm,
+              sellerWhatsapp: cleanWhatsapp,
+            }
+          : a
+      );
+      onUpdateAds(updated);
+      setEditingAdId(null);
+    } else {
+      const newAd = {
+        id: Date.now(),
+        ...adForm,
+        sellerWhatsapp: cleanWhatsapp,
+        featured: true,
+      };
+      onUpdateAds([newAd, ...ads]);
+    }
+    setAdForm(emptyAdForm);
+    setAdSuccess(true);
+    setTimeout(() => setAdSuccess(false), 3000);
+  };
+
+  const handleStartEditProject = (proj) => {
+    setEditingProjId(proj.id);
+    setProjForm({
+      title: proj.title || '',
+      subtitle: proj.subtitle || '',
+      category: proj.category || 'Health-Tech & Medical Apps',
+      client: proj.client || '',
+      duration: proj.duration || '',
+      metrics: proj.metrics || '',
+      tags: Array.isArray(proj.techStack) ? proj.techStack.join(', ') : Array.isArray(proj.tags) ? proj.tags.join(', ') : '',
+      description: proj.description || '',
+      liveUrl: proj.liveUrl && proj.liveUrl !== '#' ? proj.liveUrl : '',
+      imageUrl: proj.imageUrl || '',
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCancelEditProject = () => {
+    setEditingProjId(null);
+    setProjForm(emptyProjForm);
+  };
+
+  const handleAddProject = (e) => {
+    e.preventDefault();
+    const currentList = portfolio || [];
+    const parsedTags = projForm.tags ? projForm.tags.split(',').map((t) => t.trim()).filter(Boolean) : ['React', 'Next.js', 'Tailwind'];
+    let updated;
+
+    if (editingProjId) {
+      updated = currentList.map((p) =>
+        p.id === editingProjId
+          ? {
+              ...p,
+              title: projForm.title.trim(),
+              subtitle: projForm.subtitle ? projForm.subtitle.trim() : p.subtitle || 'Custom Application',
+              category: projForm.category,
+              client: projForm.client ? projForm.client.trim() : p.client || 'Confidential Client',
+              duration: projForm.duration ? projForm.duration.trim() : p.duration || '4 Weeks',
+              metrics: projForm.metrics ? projForm.metrics.trim() : p.metrics || '100% Satisfaction',
+              techStack: parsedTags,
+              description: projForm.description.trim(),
+              liveUrl: projForm.liveUrl ? projForm.liveUrl.trim() : '',
+              imageUrl: projForm.imageUrl ? projForm.imageUrl.trim() : p.imageUrl || 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600',
+            }
+          : p
+      );
+      setEditingProjId(null);
+    } else {
+      const newProj = {
+        id: Date.now(),
+        title: projForm.title.trim(),
+        subtitle: projForm.subtitle ? projForm.subtitle.trim() : projForm.client ? `Client: ${projForm.client.trim()}` : 'Custom Application',
+        category: projForm.category,
+        client: projForm.client ? projForm.client.trim() : 'Confidential Client',
+        duration: projForm.duration ? projForm.duration.trim() : '4 Weeks',
+        metrics: projForm.metrics ? projForm.metrics.trim() : '100% Satisfaction',
+        techStack: parsedTags,
+        description: projForm.description.trim(),
+        liveUrl: projForm.liveUrl ? projForm.liveUrl.trim() : '',
+        imageUrl: projForm.imageUrl ? projForm.imageUrl.trim() : 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600',
+        featured: true,
+        year: new Date().getFullYear(),
+      };
+      updated = [newProj, ...currentList];
+    }
+
+    if (onUpdatePortfolio) {
+      onUpdatePortfolio(updated);
+    } else {
+      try {
+        localStorage.setItem('aqmt_portfolio', JSON.stringify(updated));
+      } catch (err) {}
+    }
+    setProjForm(emptyProjForm);
+    setProjSuccess(true);
+    setTimeout(() => setProjSuccess(false), 4000);
+  };
+
+  const handleDeleteProject = (projId) => {
+    if (!window.confirm('Are you sure you want to remove this project from your portfolio?')) return;
+    const currentList = portfolio || [];
+    const updated = currentList.filter((p) => p.id !== projId);
+    if (onUpdatePortfolio) {
+      onUpdatePortfolio(updated);
+    } else {
+      try {
+        localStorage.setItem('aqmt_portfolio', JSON.stringify(updated));
+      } catch (err) {}
+    }
+  };
+
+  if (!role) {
+    return (
+      <div className="min-h-[80vh] flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-2xl max-w-lg w-full">
+          <div className="w-16 h-16 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mx-auto mb-4 font-black text-2xl">
+            {portalMode === 'admin' ? '🛡️' : '🩺'}
+          </div>
+          <h2 className="text-2xl font-black text-slate-900 text-center mb-1">
+            {portalMode === 'admin' ? 'AQMedTech Admin Portal' : 'Contributor & Author Studio'}
+          </h2>
+          <p className="text-slate-500 text-xs text-center mb-6">
+            {portalMode === 'admin'
+              ? 'Private master portal for Executive Agency control. Enter Admin Password.'
+              : 'Multi-disciplinary publishing desk for Doctors, Tech Innovators & Business Strategists.'}
+          </p>
+
+          {portalMode === 'contributor' && (
+            <div className="flex rounded-xl bg-slate-100 p-1 mb-6">
+              <button
+                type="button"
+                onClick={() => {
+                  setContributorSubTab('login');
+                  setError('');
+                }}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
+                  contributorSubTab === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                🔑 Author Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setContributorSubTab('register');
+                  setError('');
+                }}
+                className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${
+                  contributorSubTab === 'register' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                📝 Register as Contributor
+              </button>
+            </div>
+          )}
+
+          {portalMode === 'admin' || contributorSubTab === 'login' ? (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <input
+                type="password"
+                required
+                placeholder={portalMode === 'admin' ? 'Enter Admin Password...' : 'Enter Writer Invite Code...'}
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm text-center font-mono tracking-widest text-lg"
+              />
+              {error && <p className="text-xs text-red-600 font-semibold bg-red-50 p-2.5 rounded-lg border border-red-200 text-center">{error}</p>}
+              <button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow">
+                {portalMode === 'admin' ? 'Unlock Admin Command →' : 'Unlock Author Studio →'}
+              </button>
+            </form>
+          ) : (
+            <div>
+              {regSuccess ? (
+                <div className="p-4 bg-teal-50 border border-teal-200 rounded-2xl text-center space-y-2">
+                  <div className="text-3xl">🎉</div>
+                  <h4 className="font-bold text-teal-900 text-sm">Application Submitted Successfully!</h4>
+                  <p className="text-xs text-teal-800 leading-relaxed">
+                    Your credentials have been queued for administrative verification. Once reviewed by the AQMedTech Editorial Board, your contributor profile and badge will be activated.
+                  </p>
+                  <button
+                    onClick={() => {
+                      setContributorSubTab('login');
+                      setRegSuccess(false);
+                    }}
+                    className="mt-3 px-4 py-2 bg-teal-600 text-white text-xs font-bold rounded-xl shadow hover:bg-teal-700"
+                  >
+                    Proceed to Author Sign In →
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleRegisterContributor} className="space-y-3.5 text-left">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Domain of Expertise *</label>
+                    <select
+                      value={regForm.pillar}
+                      onChange={(e) => setRegForm((p) => ({ ...p, pillar: e.target.value }))}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium focus:border-blue-500 focus:outline-none bg-slate-50"
+                    >
+                      <option value="medical">🩺 Healthcare &amp; Medical Scholars (Doctors, Nurses, Pharmacists, MedLab &amp; MBBS/Health Students)</option>
+                      <option value="tech">💻 Tech &amp; Digital Health Specialist (Software Engineer, AI, Data)</option>
+                      <option value="business">📈 Business &amp; Growth Strategist (Healthcare Administrator, Consultant)</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Full Name *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder={regForm.pillar === 'medical' ? 'e.g. Dr. Tunde Adebayo or Fatima Bello' : 'e.g. Chukwudi Okafor'}
+                        value={regForm.name}
+                        onChange={(e) => setRegForm((p) => ({ ...p, name: e.target.value }))}
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Email Address *</label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="e.g. name@hospital.com or university email"
+                        value={regForm.email}
+                        onChange={(e) => setRegForm((p) => ({ ...p, email: e.target.value }))}
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        {regForm.pillar === 'medical' ? 'Specialty / Degree / Level *' : regForm.pillar === 'tech' ? 'Role / Tech Stack *' : 'Title / Domain *'}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder={
+                          regForm.pillar === 'medical'
+                            ? 'e.g. MBBS, RN, PharmD, MLS, or 500L MBBS Student'
+                            : regForm.pillar === 'tech'
+                            ? 'e.g. Senior React Engineer'
+                            : 'e.g. Hospital Operations Lead'
+                        }
+                        value={regForm.credentials}
+                        onChange={(e) => setRegForm((p) => ({ ...p, credentials: e.target.value }))}
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-500 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        {regForm.pillar === 'medical' ? 'License / Student ID / University *' : 'LinkedIn / GitHub / Portfolio *'}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder={regForm.pillar === 'medical' ? 'e.g. MDCN, NMCN, MLSCN or School Matric/Dept' : 'https://linkedin.com/in/...'}
+                        value={regForm.licenseOrLink}
+                        onChange={(e) => setRegForm((p) => ({ ...p, licenseOrLink: e.target.value }))}
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Short Author Biography *</label>
+                    <textarea
+                      rows={2}
+                      required
+                      placeholder="Brief summary of your clinical, technical, or business expertise..."
+                      value={regForm.bio}
+                      onChange={(e) => setRegForm((p) => ({ ...p, bio: e.target.value }))}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-500 focus:outline-none resize-none"
+                    />
+                  </div>
+
+                  <button type="submit" className="w-full py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow">
+                    Submit Contributor Application →
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
+          <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-400 text-center">
+            <p>Public visitors can read and comment freely on the News Hub.</p>
+            <button onClick={onExit} className="mt-2 text-blue-600 hover:underline font-semibold">
+              Return to Home Page
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-10">
+      <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-200">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            {role === 'admin' ? (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                🛡️ Administrator Command
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800 border border-teal-200">
+                🩺 Verified Doctor / Writer Studio
+              </span>
+            )}
+          </div>
+          <h2 className="text-3xl font-black text-slate-900">{role === 'admin' ? 'AQMedTech Admin Center' : 'Author Publishing Desk'}</h2>
+          <p className="text-slate-500 text-xs">
+            {role === 'admin' ? 'Full administrative control over articles, ads, portfolio & leads.' : 'Authorized medical and technical publication desk.'}
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setRole(null);
+            onExit();
+          }}
+          className="px-3.5 py-2 text-xs font-bold text-red-600 border border-red-200 rounded-xl hover:bg-red-50 transition-colors"
+        >
+          Lock &amp; Logout
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2 mb-6">
+        <button
+          onClick={() => setActiveTab('write')}
+          className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+            activeTab === 'write' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
+          }`}
+        >
+          ✍️ Submit Article
+        </button>
+        {role === 'admin' && (
+          <>
+            <button
+              onClick={() => setActiveTab('moderation')}
+              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all relative ${
+                activeTab === 'moderation' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
+              }`}
+            >
+              ⚖️ Review Articles ({articles.filter((a) => a.status === 'pending').length})
+              {articles.filter((a) => a.status === 'pending').length > 0 && <span className="ml-1.5 w-2 h-2 rounded-full bg-red-500 inline-block animate-ping" />}
+            </button>
+            <button
+              onClick={() => setActiveTab('contributors')}
+              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all relative ${
+                activeTab === 'contributors' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
+              }`}
+            >
+              👥 Contributors ({contributors.filter((c) => c.status === 'pending').length})
+              {contributors.filter((c) => c.status === 'pending').length > 0 && <span className="ml-1.5 w-2 h-2 rounded-full bg-amber-500 inline-block animate-ping" />}
+            </button>
+            <button
+              onClick={() => setActiveTab('ads')}
+              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+                activeTab === 'ads' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
+              }`}
+            >
+              📦 Manage Ads
+            </button>
+            <button
+              onClick={() => setActiveTab('portfolio')}
+              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+                activeTab === 'portfolio' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
+              }`}
+            >
+              🚀 Add Portfolio Project
+            </button>
+            <button
+              onClick={() => {
+                try {
+                  setLeads(JSON.parse(localStorage.getItem('aqmt_leads') || '[]'));
+                } catch (e) {}
+                setActiveTab('leads');
+              }}
+              className={`px-4 py-2 rounded-xl text-sm font-bold transition-all ${
+                activeTab === 'leads' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
+              }`}
+            >
+              📬 Inquiries / Leads ({leads.length})
+            </button>
+          </>
+        )}
+      </div>
+
+      {activeTab === 'write' && (
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+          <h3 className="text-xl font-bold text-slate-900 mb-1">
+            {role === 'admin' ? 'Publish a Medical or Tech Article' : 'Submit an Article for Editorial Review'}
+          </h3>
+          <p className="text-xs text-slate-500 mb-4">
+            {role === 'admin'
+              ? 'As an Administrator, articles you publish go live immediately.'
+              : 'Submitted articles are verified by the AQMedTech Editorial Board before appearing on the public feed.'}
+          </p>
+
+          {articleSuccess && (
+            <div className="mb-4 p-3 bg-green-50 text-green-700 text-xs font-bold rounded-xl border border-green-200">
+              {role === 'admin'
+                ? '🎉 Article published successfully! It is now live in the News Hub.'
+                : '🎉 Article submitted successfully! It has been placed in the Admin review queue for approval.'}
+            </div>
+          )}
+          <form onSubmit={handlePublishArticle} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Article Headline *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Preventing Cardiovascular Disease in Urban Professionals"
+                value={articleForm.title}
+                onChange={(e) => setArticleForm((p) => ({ ...p, title: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Category *</label>
+                <select
+                  value={articleForm.category}
+                  onChange={(e) => setArticleForm((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                >
+                  <option>Health &amp; Medicine</option>
+                  <option>Tech &amp; Innovation</option>
+                  <option>Business Growth</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Author Verification Badge *</label>
+                <select
+                  value={articleForm.authorRole}
+                  onChange={(e) => setArticleForm((p) => ({ ...p, authorRole: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                >
+                  <option value="verified-doctor">Verified Medical Doctor (🩺 Doctor)</option>
+                  <option value="nurse-contributor">Registered Nurse / Midwife (🏥 Nurse)</option>
+                  <option value="pharmacist-contributor">Clinical Pharmacist (💊 Pharmacist)</option>
+                  <option value="medlab-contributor">Medical Laboratory Scientist (🔬 MedLab)</option>
+                  <option value="medical-scholar">Medical / Clinical Student (🎓 Med Scholar)</option>
+                  <option value="tech-contributor">Tech &amp; Software Contributor (💻 Tech)</option>
+                  <option value="business-strategist">Business &amp; Growth Strategist (📈 Business)</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Author Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Dr. Tunde Adebayo"
+                  value={articleForm.authorName}
+                  onChange={(e) => setArticleForm((p) => ({ ...p, authorName: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Medical/Professional Credentials *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. MBBS, FWACS - Consultant Surgeon"
+                  value={articleForm.authorCredential}
+                  onChange={(e) => setArticleForm((p) => ({ ...p, authorCredential: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Author Mini-Biography (Displays in article bio card)</label>
+              <input
+                type="text"
+                placeholder="e.g. Consultant Surgeon with 10+ years experience in laparoscopic procedures..."
+                value={articleForm.authorBio || ''}
+                onChange={(e) => setArticleForm((p) => ({ ...p, authorBio: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Cover Image (Upload Photo or Paste URL) *</label>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="https://images.unsplash.com/... or upload below"
+                  value={articleForm.coverImage}
+                  onChange={(e) => setArticleForm((p) => ({ ...p, coverImage: e.target.value }))}
+                  className="flex-1 px-4 py-2.5 rounded-xl border text-sm"
+                />
+                <label className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  <span>📁 Browse &amp; Auto-Compress</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files[0];
+                      if (file) {
+                        try {
+                          const compressed = await compressImageFile(file, 1200, 0.75);
+                          setArticleForm((p) => ({ ...p, coverImage: compressed }));
+                        } catch (err) {
+                          console.error('Compression failed', err);
+                        }
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              {articleForm.coverImage && (
+                <div className="mt-2 h-24 w-40 rounded-xl overflow-hidden border border-slate-200">
+                  <img src={articleForm.coverImage} alt="Cover preview" className="w-full h-full object-cover" />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Article Body (Paragraphs separated by blank lines) *</label>
+              <textarea
+                rows={8}
+                required
+                placeholder="Write the full article content here..."
+                value={articleForm.content}
+                onChange={(e) => setArticleForm((p) => ({ ...p, content: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm resize-none"
+              />
+            </div>
+            <button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow">
+              {role === 'admin' ? 'Publish Article Instantly 🚀' : 'Submit Article for Review 📤'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {activeTab === 'moderation' && role === 'admin' && (
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+          <h3 className="text-xl font-bold text-slate-900 mb-1">Article Review &amp; Editorial Queue</h3>
+          <p className="text-xs text-slate-500 mb-6">Review doctor and contributor submissions before they appear in the public feed.</p>
+
+          {articles.filter((a) => a.status === 'pending').length === 0 ? (
+            <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-2xl">
+              <div className="text-3xl mb-2">✅</div>
+              <p className="text-sm font-semibold text-slate-700">All submissions are reviewed!</p>
+              <p className="text-xs text-slate-400 mt-1">When a writer submits a new article, it will appear here for your one-click approval.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {articles
+                .filter((a) => a.status === 'pending')
+                .map((art) => (
+                  <div key={art.id} className="p-5 rounded-2xl border border-amber-200 bg-amber-50/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900 uppercase">Pending Review</span>
+                        <span className="text-xs text-slate-400 font-semibold">{art.category}</span>
+                      </div>
+                      <h4 className="font-bold text-slate-900 text-base mb-1">{art.title}</h4>
+                      <p className="text-xs text-slate-600 mb-2">
+                        By <strong className="text-slate-800">{art.authorName}</strong> ({art.authorCredential})
+                      </p>
+                      <p className="text-xs text-slate-500 line-clamp-2 max-w-2xl">{art.content}</p>
+                    </div>
+                    <div className="flex items-center gap-2 w-full md:w-auto">
+                      <button
+                        onClick={() => handleApproveArticle(art.id)}
+                        className="flex-1 md:flex-none px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow"
+                      >
+                        ✅ Approve &amp; Publish
+                      </button>
+                      <button
+                        onClick={() => handleRejectArticle(art.id)}
+                        className="flex-1 md:flex-none px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-bold"
+                      >
+                        Reject / Delete
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'contributors' && role === 'admin' && (
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6 pb-4 border-b border-slate-100">
+            <div>
+              <h3 className="text-xl font-bold text-slate-900">👥 Contributor Management Desk</h3>
+              <p className="text-xs text-slate-500">Approve, verify, or revoke access for Medical, Tech &amp; Business authors.</p>
+            </div>
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <span className="px-3 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                {contributors.filter((c) => c.status === 'approved').length} Active
+              </span>
+              <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                {contributors.filter((c) => c.status === 'pending').length} Pending Review
+              </span>
+            </div>
+          </div>
+
+          <div className="mb-8">
+            <h4 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" />
+              Pending Contributor Applications ({contributors.filter((c) => c.status === 'pending').length})
+            </h4>
+
+            {contributors.filter((c) => c.status === 'pending').length === 0 ? (
+              <div className="p-6 rounded-2xl border-2 border-dashed border-slate-200 text-center text-xs text-slate-400">
+                No pending contributor applications at this time.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {contributors
+                  .filter((c) => c.status === 'pending')
+                  .map((c) => {
+                    const pillarIcon =
+                      c.pillar === 'medical'
+                        ? c.roleName && c.roleName.includes('Nurse')
+                          ? '🏥'
+                          : c.roleName && c.roleName.includes('Student')
+                          ? '🎓'
+                          : c.roleName && c.roleName.includes('Lab')
+                          ? '🔬'
+                          : c.roleName && c.roleName.includes('Pharm')
+                          ? '💊'
+                          : '🩺'
+                        : c.pillar === 'business'
+                        ? '📈'
+                        : '💻';
+                    const pillarName =
+                      c.roleName || (c.pillar === 'medical' ? 'Healthcare Contributor' : c.pillar === 'business' ? 'Business Strategist' : 'Tech Specialist');
+                    const badgeClass =
+                      c.pillar === 'medical'
+                        ? 'bg-teal-50 text-teal-800 border-teal-200'
+                        : c.pillar === 'business'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-blue-50 text-blue-800 border-blue-200';
+                    return (
+                      <div key={c.id} className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded border uppercase ${badgeClass}`}>
+                              {pillarIcon} {pillarName}
+                            </span>
+                            <span className="text-xs text-slate-400">{c.date}</span>
+                          </div>
+                          <h5 className="font-bold text-slate-900 text-sm">{c.name}</h5>
+                          <p className="text-xs text-blue-600 font-mono mb-1">📧 {c.email}</p>
+                          <p className="text-xs text-slate-700 font-semibold mb-1">🎓 {c.credentials}</p>
+                          {c.licenseOrLink && (
+                            <p className="text-xs text-slate-500 mb-1">
+                              🔗 Ref: <span className="font-mono text-slate-700">{c.licenseOrLink}</span>
+                            </p>
+                          )}
+                          {c.bio && <p className="text-xs text-slate-500 italic mt-1 line-clamp-2">&ldquo;{c.bio}&rdquo;</p>}
+                        </div>
+                        <div className="flex items-center gap-2 w-full md:w-auto">
+                          <button
+                            onClick={() => handleApproveContributor(c.id)}
+                            className="flex-1 md:flex-none px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow"
+                          >
+                            ✅ Approve Contributor
+                          </button>
+                          <button
+                            onClick={() => handleRejectContributor(c.id)}
+                            className="flex-1 md:flex-none px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-bold"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h4 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-green-500 inline-block" />
+              Approved &amp; Verified Contributors ({contributors.filter((c) => c.status === 'approved').length})
+            </h4>
+            <div className="space-y-2.5">
+              {contributors
+                .filter((c) => c.status === 'approved')
+                .map((c) => {
+                  const pillarIcon =
+                    c.pillar === 'medical'
+                      ? c.roleName && c.roleName.includes('Nurse')
+                        ? '🏥'
+                        : c.roleName && c.roleName.includes('Student')
+                        ? '🎓'
+                        : c.roleName && c.roleName.includes('Lab')
+                        ? '🔬'
+                        : c.roleName && c.roleName.includes('Pharm')
+                        ? '💊'
+                        : '🩺'
+                      : c.pillar === 'business'
+                      ? '📈'
+                      : '💻';
+                  return (
+                    <div key={c.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <span className="text-xs">{pillarIcon}</span>
+                          <span className="font-bold text-slate-900 text-xs sm:text-sm">{c.name}</span>
+                          <span className="text-[10px] text-teal-700 bg-teal-50 px-2 py-0.5 rounded font-bold border border-teal-200">
+                            {c.roleName || 'Verified'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          {c.credentials} · <span className="font-mono text-slate-600">{c.email}</span>
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleRejectContributor(c.id)}
+                        className="px-3 py-1 text-[11px] text-red-600 hover:bg-red-50 rounded-lg border border-red-200 font-semibold"
+                      >
+                        Revoke
+                      </button>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'ads' && role === 'admin' && (
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-xl font-bold text-slate-900">
+              {editingAdId ? '✏️ Edit Marketplace Advertisement' : 'Post a New Product Advertisement'}
+            </h3>
+            {editingAdId && (
+              <button
+                type="button"
+                onClick={handleCancelEditAd}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold"
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+          {adSuccess && <div className="mb-4 p-3 bg-green-50 text-green-700 text-xs font-bold rounded-xl">🎉 Advertisement saved and visible in marketplace!</div>}
+          <form onSubmit={handleAddAd} className="space-y-4 mb-8">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Product Title *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Omron M3 Comfort Blood Pressure Monitor"
+                value={adForm.title}
+                onChange={(e) => setAdForm((p) => ({ ...p, title: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Price (₦) *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. ₦45,000"
+                  value={adForm.price}
+                  onChange={(e) => setAdForm((p) => ({ ...p, price: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Price in USD (Optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. $28"
+                  value={adForm.priceUSD}
+                  onChange={(e) => setAdForm((p) => ({ ...p, priceUSD: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Category *</label>
+                <select
+                  value={adForm.category}
+                  onChange={(e) => setAdForm((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                >
+                  <option>Medical Equipment</option>
+                  <option>Health &amp; Wellness</option>
+                  <option>Tech &amp; Office Gadgets</option>
+                  <option>Software &amp; Digital Services</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Ad Duration / Package</label>
+                <select
+                  value={adForm.duration || '30 Days (Active)'}
+                  onChange={(e) => setAdForm((p) => ({ ...p, duration: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                >
+                  <option>7 Days (Weekly Promo)</option>
+                  <option>14 Days (Standard)</option>
+                  <option>30 Days (Active)</option>
+                  <option>Active Partner</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Seller WhatsApp (Digits only, e.g. 2348106440538) *</label>
+              <input
+                type="text"
+                required
+                placeholder="2348106440538"
+                value={adForm.sellerWhatsapp}
+                onChange={(e) => setAdForm((p) => ({ ...p, sellerWhatsapp: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm font-mono"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Seller / Business Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Apex Health Store"
+                  value={adForm.sellerName}
+                  onChange={(e) => setAdForm((p) => ({ ...p, sellerName: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">City / Location (e.g. Lagos, Abuja) *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Ikeja, Lagos"
+                  value={adForm.location || ''}
+                  onChange={(e) => setAdForm((p) => ({ ...p, location: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">🔗 Product / Website Link (Optional)</label>
+              <input
+                type="url"
+                placeholder="https://example.com/product (visitors can click to visit)"
+                value={adForm.productUrl || ''}
+                onChange={(e) => setAdForm((p) => ({ ...p, productUrl: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Product Photo (Upload Image or Paste URL) *</label>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  required
+                  placeholder="https://images.unsplash.com/... or upload below"
+                  value={adForm.imageUrl}
+                  onChange={(e) => setAdForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                  className="flex-1 px-4 py-2.5 rounded-xl border text-sm"
+                />
+                <label className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  <span>📁 Upload &amp; Compress</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files[0];
+                      if (file) {
+                        try {
+                          const compressed = await compressImageFile(file, 800, 0.75);
+                          setAdForm((p) => ({ ...p, imageUrl: compressed }));
+                        } catch (err) {
+                          console.error('Compression failed', err);
+                        }
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              {adForm.imageUrl && (
+                <div className="mt-2 h-24 w-32 rounded-xl overflow-hidden border border-slate-200">
+                  <img src={adForm.imageUrl} alt="Ad preview" className="w-full h-full object-cover" />
+                </div>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Short Description *</label>
+              <textarea
+                rows={3}
+                required
+                placeholder="Key features and details..."
+                value={adForm.description}
+                onChange={(e) => setAdForm((p) => ({ ...p, description: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm resize-none"
+              />
+            </div>
+            <button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow">
+              {editingAdId ? 'Save Ad Changes ✅' : 'Add to Marketplace 📢'}
+            </button>
+          </form>
+
+          <h4 className="font-bold text-slate-900 text-base mb-3 border-t pt-6">Existing Marketplace Ads</h4>
+          <div className="space-y-3">
+            {ads.map((ad) => (
+              <div key={ad.id} className="flex items-center justify-between p-3 rounded-xl border bg-slate-50 gap-2">
+                <div>
+                  <p className="font-bold text-slate-900 text-sm">{ad.title}</p>
+                  <p className="text-xs text-blue-600 font-semibold">
+                    {ad.price} · {ad.sellerName}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {ad.productUrl && ad.productUrl !== '#' && (
+                    <a href={ad.productUrl} target="_blank" rel="noopener noreferrer" className="px-3 py-1 bg-slate-900 text-white hover:bg-slate-800 rounded-lg text-xs font-bold">
+                      Visit ↗
+                    </a>
+                  )}
+                  <button type="button" onClick={() => handleStartEditAd(ad)} className="px-3 py-1 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg text-xs font-bold">
+                    ✏️ Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateAds(ads.filter((a) => a.id !== ad.id))}
+                    className="px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-bold"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'portfolio' && role === 'admin' && (
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-xl font-bold text-slate-900">{editingProjId ? '✏️ Edit Portfolio Project' : 'Add a New Portfolio Project'}</h3>
+            {editingProjId && (
+              <button
+                type="button"
+                onClick={handleCancelEditProject}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold"
+              >
+                Cancel Edit
+              </button>
+            )}
+          </div>
+          {projSuccess && (
+            <div className="mb-4 p-3 bg-green-50 text-green-700 text-xs font-bold rounded-xl border border-green-200">
+              🎉 Portfolio project saved successfully and updated on Home page!
+            </div>
+          )}
+          <form onSubmit={handleAddProject} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Project Title *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. TeleDoc Nigeria - National Telemedicine Portal"
+                value={projForm.title}
+                onChange={(e) => setProjForm((p) => ({ ...p, title: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Category *</label>
+                <select
+                  value={projForm.category}
+                  onChange={(e) => setProjForm((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                >
+                  <option>Health-Tech &amp; Medical Apps</option>
+                  <option>Web Design &amp; Development</option>
+                  <option>Enterprise Web Systems</option>
+                  <option>Advertising &amp; Growth</option>
+                  <option>Full-Stack</option>
+                  <option>E-Commerce</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Client Name</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Apex Health Systems"
+                  value={projForm.client}
+                  onChange={(e) => setProjForm((p) => ({ ...p, client: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">🌐 Live Website / App URL (Optional)</label>
+                <input
+                  type="url"
+                  placeholder="https://example.com or https://project.vercel.app"
+                  value={projForm.liveUrl}
+                  onChange={(e) => setProjForm((p) => ({ ...p, liveUrl: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm focus:border-blue-500 focus:outline-none"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">If provided, visitors will see a &ldquo;🌐 Live Preview ↗&rdquo; button on your website.</p>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Subtitle / Tagline</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Seamless Healthcare Management"
+                  value={projForm.subtitle}
+                  onChange={(e) => setProjForm((p) => ({ ...p, subtitle: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Duration</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 6 Weeks"
+                  value={projForm.duration}
+                  onChange={(e) => setProjForm((p) => ({ ...p, duration: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">Key Impact / Metric</label>
+                <input
+                  type="text"
+                  placeholder="e.g. +310% Online Consultations"
+                  value={projForm.metrics}
+                  onChange={(e) => setProjForm((p) => ({ ...p, metrics: e.target.value }))}
+                  className="w-full px-4 py-2.5 rounded-xl border text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Tech Stack Tags (comma-separated)</label>
+              <input
+                type="text"
+                placeholder="e.g. React, Next.js, WebRTC, Tailwind, PostgreSQL"
+                value={projForm.tags}
+                onChange={(e) => setProjForm((p) => ({ ...p, tags: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Project Screenshot / Cover Image (Upload or URL)</label>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  placeholder="https://images.unsplash.com/... or upload below"
+                  value={projForm.imageUrl}
+                  onChange={(e) => setProjForm((p) => ({ ...p, imageUrl: e.target.value }))}
+                  className="flex-1 px-4 py-2.5 rounded-xl border text-sm"
+                />
+                <label className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl text-xs font-bold text-slate-700 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  <span>📁 Upload Screenshot</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files[0];
+                      if (file) {
+                        try {
+                          const compressed = await compressImageFile(file, 1000, 0.75);
+                          setProjForm((p) => ({ ...p, imageUrl: compressed }));
+                        } catch (err) {
+                          console.error('Compression failed', err);
+                        }
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+              {projForm.imageUrl && (
+                <div className="mt-2 h-24 w-40 rounded-xl overflow-hidden border border-slate-200">
+                  <img src={projForm.imageUrl} alt="Project preview" className="w-full h-full object-cover" />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Project Description *</label>
+              <textarea
+                rows={4}
+                required
+                placeholder="Describe what we engineered and how it solves the client's problem..."
+                value={projForm.description}
+                onChange={(e) => setProjForm((p) => ({ ...p, description: e.target.value }))}
+                className="w-full px-4 py-2.5 rounded-xl border text-sm resize-none"
+              />
+            </div>
+            <button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow">
+              {editingProjId ? 'Save Project Changes ✅' : 'Add Project to Agency Portfolio 🚀'}
+            </button>
+          </form>
+
+          <h4 className="font-bold text-slate-900 text-base mb-3 border-t pt-8">Existing Agency Portfolio Projects ({(portfolio || []).length})</h4>
+          <div className="space-y-3">
+            {(portfolio || []).map((proj) => (
+              <div key={proj.id} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-xl border border-slate-200 bg-slate-50 gap-3">
+                <div className="flex items-center gap-3">
+                  {proj.imageUrl && (
+                    <div className="w-14 h-12 rounded-lg overflow-hidden bg-slate-200 flex-shrink-0">
+                      <img src={proj.imageUrl} alt={proj.title} className="w-full h-full object-cover" />
+                    </div>
+                  )}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-bold text-slate-900 text-sm">{proj.title}</p>
+                      <span className="text-[10px] bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">{proj.category}</span>
+                    </div>
+                    {proj.liveUrl && proj.liveUrl !== '#' ? (
+                      <a href={proj.liveUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-0.5 font-medium">
+                        <span>🌐 {proj.liveUrl}</span>
+                        <span className="text-[10px]">↗</span>
+                      </a>
+                    ) : (
+                      <span className="text-xs text-slate-400 mt-0.5 block italic">No live link attached</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 self-end sm:self-center">
+                  {proj.liveUrl && proj.liveUrl !== '#' && (
+                    <a href={proj.liveUrl} target="_blank" rel="noopener noreferrer" className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold">
+                      Visit ↗
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleStartEditProject(proj)}
+                    className="px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 rounded-lg text-xs font-bold"
+                  >
+                    ✏️ Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProject(proj.id)}
+                    className="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 rounded-lg text-xs font-bold"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'leads' && role === 'admin' && (
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="text-xl font-bold text-slate-900">Submitted Client Inquiries &amp; Leads</h3>
+              <p className="text-xs text-slate-500">Leads captured from the &ldquo;Hire Us / Advertise&rdquo; modal</p>
+            </div>
+            {leads.length > 0 && (
+              <button
+                onClick={() => {
+                  localStorage.removeItem('aqmt_leads');
+                  setLeads([]);
+                }}
+                className="px-3 py-1.5 text-xs text-red-600 border border-red-200 rounded-lg hover:bg-red-50 font-semibold"
+              >
+                Clear All Leads
+              </button>
+            )}
+          </div>
+
+          {leads.length === 0 ? (
+            <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-2xl">
+              <div className="text-3xl mb-2">📬</div>
+              <p className="text-sm font-semibold text-slate-600">No client inquiries saved yet.</p>
+              <p className="text-xs text-slate-400 mt-1">When visitors submit the Hire Us modal form, their details will appear here.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {leads.map((lead) => (
+                <div key={lead.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 uppercase">{lead.service}</span>
+                      <span className="text-xs text-slate-400">{new Date(lead.date).toLocaleDateString()}</span>
+                    </div>
+                    <h4 className="font-bold text-slate-900 text-sm">
+                      {lead.name} — <span className="text-blue-600 font-mono">{lead.phone}</span>
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Budget: <strong>{lead.budget || 'Flexible'}</strong> · Email: {lead.email || 'N/A'}
+                    </p>
+                    {lead.details && <p className="text-xs text-slate-600 mt-2 bg-white p-2 rounded border border-slate-100 italic">&ldquo;{lead.details}&rdquo;</p>}
+                  </div>
+                  <a
+                    href={`https://wa.me/${lead.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                      `Hello ${lead.name}, this is AQMedTech Innovations following up on your ${lead.service} inquiry.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow flex items-center justify-center gap-1 whitespace-nowrap"
+                    style={{ background: '#25D366' }}
+                  >
+                    Reply on WhatsApp →
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -7,14 +7,8 @@ echo        AQMedTech Innovations - Push to GitHub
 echo ========================================================
 echo.
 
-REM 1. Ensure index.html contains the complete standalone application
-echo [*] Syncing standalone.html to index.html...
-copy /Y "standalone.html" "index.html" >nul
-if %ERRORLEVEL% EQU 0 (
-    echo [OK] index.html updated successfully with complete application!
-) else (
-    echo [!] Warning: Could not copy standalone.html.
-)
+REM 1. Vite project (Cloudflare Pages builds index.html -> dist automatically)
+echo [*] Preparing Vite project files for GitHub & Cloudflare Pages...
 
 REM 2. Git Setup & Configuration
 if not exist ".git" (
@@ -32,7 +26,7 @@ echo [*] Staging all files...
 git add .
 
 echo [*] Committing changes...
-git commit -m "feat: add optional external product link to Admin Ads form and AdCard"
+git commit -m "feat: migrate AQMedTech to pre-compiled Vite + React + Tailwind + SEO build for Cloudflare Pages"
 
 echo.
 echo [*] Pushing to GitHub (aqmedtech-website)...
