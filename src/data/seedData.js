@@ -1,8 +1,6 @@
 export const SITE_CONFIG = {
   whatsappNumber: '2348106440538',
   displayPhone: '08106440538',
-  adminPassword: 'aqmedtech2024',
-  doctorPassword: 'doctor2026',
   siteName: 'AQMedTech Innovations',
 };
 

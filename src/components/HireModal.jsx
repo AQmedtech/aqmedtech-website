@@ -6,7 +6,7 @@ import { supabase } from '../lib/supabase';
 export const HireModal = ({ isOpen, onClose, initialType }) => {
   const [step, setStep] = React.useState(1);
   const [selectedService, setSelectedService] = React.useState(initialType || 'website');
-  const [form, setForm] = React.useState({ name: '', email: '', phone: '', budget: '', details: '' });
+  const [form, setForm] = React.useState({ name: '', email: '', phone: '', details: '' });
   const [success, setSuccess] = React.useState(false);
   const { X, Globe, Activity, Wrench, TrendingUp, CheckCircle, Send, Zap } = Icons;
 
@@ -19,7 +19,7 @@ export const HireModal = ({ isOpen, onClose, initialType }) => {
       setSelectedService('website');
     }
     setSuccess(false);
-    setForm({ name: '', email: '', phone: '', budget: '', details: '' });
+    setForm({ name: '', email: '', phone: '', details: '' });
   }, [isOpen, initialType]);
 
   if (!isOpen) return null;
@@ -34,7 +34,7 @@ export const HireModal = ({ isOpen, onClose, initialType }) => {
   const handleSendWA = () => {
     const svc = services.find((s) => s.id === selectedService);
     const msg = encodeURIComponent(
-      `Hello AQMedTech! I would like to inquire about: *${svc?.label}*\n\nName: ${form.name}\nPhone: ${form.phone}\nEmail: ${form.email || 'N/A'}\nBudget: ${form.budget || 'To discuss'}\n\nProject Overview:\n${form.details || 'Let us discuss on WhatsApp'}\n\nPlease get in touch.`
+      `Hello AQMedTech! I would like to inquire about: *${svc?.label}*\n\nName: ${form.name}\nPhone: ${form.phone}\nEmail: ${form.email || 'N/A'}\n\nProject Overview:\n${form.details || 'Let us discuss on WhatsApp'}\n\nPlease get in touch.`
     );
     window.open(`https://wa.me/${SITE_CONFIG.whatsappNumber}?text=${msg}`, '_blank');
   };
@@ -48,7 +48,6 @@ export const HireModal = ({ isOpen, onClose, initialType }) => {
         name: form.name.trim(),
         email: form.email.trim() || null,
         phone: form.phone.trim(),
-        budget: form.budget || null,
         details: form.details.trim() || null,
       });
     } catch (err) {}
@@ -141,18 +140,7 @@ export const HireModal = ({ isOpen, onClose, initialType }) => {
                     className="w-full px-4 py-2.5 rounded-xl border text-sm focus:border-blue-500 focus:outline-none font-mono"
                   />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <select
-                    value={form.budget}
-                    onChange={(e) => setForm((p) => ({ ...p, budget: e.target.value }))}
-                    className="w-full px-4 py-2.5 rounded-xl border text-sm"
-                  >
-                    <option value="">Budget: Flexible / Let&apos;s Discuss</option>
-                    <option>Under ₦100,000</option>
-                    <option>₦100,000 – ₦500,000</option>
-                    <option>₦500,000 – ₦2,000,000</option>
-                    <option>₦2,000,000+</option>
-                  </select>
+                <div>
                   <input
                     type="email"
                     placeholder="Email (Optional)"

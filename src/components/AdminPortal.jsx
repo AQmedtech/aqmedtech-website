@@ -1,5 +1,4 @@
 import React from 'react';
-import { SITE_CONFIG } from '../data/seedData';
 import {
   supabase,
   uploadMediaImage,
@@ -32,6 +31,7 @@ export const AdminPortal = ({
   const [regForm, setRegForm] = React.useState({
     name: '',
     email: '',
+    password: '',
     pillar: 'medical',
     credentials: '',
     licenseOrLink: '',
@@ -120,15 +120,43 @@ export const AdminPortal = ({
     } catch (err) {}
   }, []);
 
+  const mapContributorToAuthorRole = (contrib) => {
+    if (!contrib) return 'verified-doctor';
+    if (contrib.pillar === 'business') return 'business-strategist';
+    if (contrib.pillar === 'tech') return 'tech-contributor';
+    const rn = (contrib.role_name || contrib.roleName || '').toLowerCase();
+    if (rn.includes('nurse')) return 'nurse-contributor';
+    if (rn.includes('pharm')) return 'pharmacist-contributor';
+    if (rn.includes('lab')) return 'medlab-contributor';
+    if (rn.includes('student') || rn.includes('scholar')) return 'medical-scholar';
+    return 'verified-doctor';
+  };
+
   React.useEffect(() => {
-    if (portalMode !== 'admin') return;
     supabase.auth.getSession().then(async ({ data }) => {
       const user = data?.session?.user;
-      if (user) {
+      if (!user) return;
+      if (portalMode === 'admin') {
         const { data: adminRow } = await supabase.from('admin_users').select('user_id').eq('user_id', user.id).maybeSingle();
         if (adminRow) {
           setRole('admin');
           loadAdminPrivateData();
+        }
+      } else {
+        const { data: contribRow } = await supabase
+          .from('contributors')
+          .select('*')
+          .or(`user_id.eq.${user.id},email.ilike.${user.email}`)
+          .maybeSingle();
+        if (contribRow && contribRow.status === 'approved') {
+          setRole('doctor');
+          setArticleForm((p) => ({
+            ...p,
+            authorName: contribRow.name || p.authorName,
+            authorCredential: contribRow.credentials || p.authorCredential,
+            authorRole: mapContributorToAuthorRole(contribRow),
+            authorBio: contribRow.bio || p.authorBio,
+          }));
         }
       }
     });
@@ -137,45 +165,71 @@ export const AdminPortal = ({
   const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
-    if (portalMode === 'admin') {
-      setAuthLoading(true);
-      try {
-        const { data, error: signInErr } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password: passcode,
-        });
-        if (signInErr) {
-          setError(signInErr.message || 'Invalid Admin email or password.');
-          setAuthLoading(false);
-          return;
-        }
+    setAuthLoading(true);
+    try {
+      const { data, error: signInErr } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password: passcode,
+      });
+      if (signInErr) {
+        setError(signInErr.message || 'Invalid email or password.');
+        setAuthLoading(false);
+        return;
+      }
+
+      if (portalMode === 'admin') {
         const { data: adminRow } = await supabase.from('admin_users').select('user_id').eq('user_id', data.user.id).maybeSingle();
         if (!adminRow) {
           await supabase.auth.signOut();
-          setError('Signed in, but this account is not authorized in admin_users.');
+          setError('Signed in, but this account is not authorized as an Admin.');
           setAuthLoading(false);
           return;
         }
         setRole('admin');
         await loadAdminPrivateData();
-      } catch (err) {
-        setError('Unable to sign in. Please check your connection.');
-      } finally {
-        setAuthLoading(false);
-      }
-    } else {
-      const code = passcode.trim();
-      if (code === SITE_CONFIG.doctorPassword) {
-        setRole('doctor');
-        setError('');
       } else {
-        setError('Access Denied. Invalid Writer / Contributor Invite Passcode.');
+        const { data: contribRow } = await supabase
+          .from('contributors')
+          .select('*')
+          .or(`user_id.eq.${data.user.id},email.ilike.${data.user.email}`)
+          .maybeSingle();
+
+        if (!contribRow) {
+          await supabase.auth.signOut();
+          setError('No contributor application found for this email. Please register first.');
+          setAuthLoading(false);
+          return;
+        }
+        if (contribRow.status !== 'approved') {
+          await supabase.auth.signOut();
+          setError('Your contributor application is still pending Admin approval. Please check back once approved.');
+          setAuthLoading(false);
+          return;
+        }
+        setRole('doctor');
+        setArticleForm((p) => ({
+          ...p,
+          authorName: contribRow.name || p.authorName,
+          authorCredential: contribRow.credentials || p.authorCredential,
+          authorRole: mapContributorToAuthorRole(contribRow),
+          authorBio: contribRow.bio || p.authorBio,
+        }));
       }
+    } catch (err) {
+      setError('Unable to sign in. Please check your connection.');
+    } finally {
+      setAuthLoading(false);
     }
   };
 
   const handleRegisterContributor = async (e) => {
     e.preventDefault();
+    setError('');
+    if ((regForm.password || '').length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
     let calculatedRole = 'Tech & Systems Specialist';
     if (regForm.pillar === 'business') {
       calculatedRole = 'Business Growth Strategist';
@@ -194,21 +248,36 @@ export const AdminPortal = ({
       }
     }
 
-    const newContrib = {
-      id: Date.now(),
-      name: regForm.name.trim(),
-      email: regForm.email.trim(),
-      pillar: regForm.pillar,
-      roleName: calculatedRole,
-      credentials: regForm.credentials.trim(),
-      licenseOrLink: regForm.licenseOrLink.trim(),
-      bio: regForm.bio.trim(),
-      status: 'pending',
-      date: 'Just now',
-    };
-
+    setAuthLoading(true);
     try {
+      const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+        email: regForm.email.trim(),
+        password: regForm.password,
+        options: {
+          data: { full_name: regForm.name.trim() },
+        },
+      });
+      if (signUpErr) {
+        setError(signUpErr.message || 'Could not create contributor account.');
+        setAuthLoading(false);
+        return;
+      }
+
+      const newContrib = {
+        id: Date.now(),
+        name: regForm.name.trim(),
+        email: regForm.email.trim(),
+        pillar: regForm.pillar,
+        roleName: calculatedRole,
+        credentials: regForm.credentials.trim(),
+        licenseOrLink: regForm.licenseOrLink.trim(),
+        bio: regForm.bio.trim(),
+        status: 'pending',
+        date: 'Just now',
+      };
+
       await supabase.from('contributors').insert({
+        user_id: signUpData?.user?.id || null,
         name: newContrib.name,
         email: newContrib.email,
         pillar: newContrib.pillar,
@@ -218,14 +287,18 @@ export const AdminPortal = ({
         bio: newContrib.bio,
         status: 'pending',
       });
-    } catch (err) {}
 
-    if (onUpdateContributors) {
-      onUpdateContributors([newContrib, ...contributors]);
+      if (onUpdateContributors) {
+        onUpdateContributors([newContrib, ...contributors]);
+      }
+      setRegSuccess(true);
+      setRegForm({ name: '', email: '', password: '', pillar: 'medical', credentials: '', licenseOrLink: '', bio: '' });
+      setTimeout(() => setRegSuccess(false), 12000);
+    } catch (err) {
+      setError('Registration failed. Please try again.');
+    } finally {
+      setAuthLoading(false);
     }
-    setRegSuccess(true);
-    setRegForm({ name: '', email: '', pillar: 'medical', credentials: '', licenseOrLink: '', bio: '' });
-    setTimeout(() => setRegSuccess(false), 9000);
   };
 
   const handleApproveContributor = async (id) => {
@@ -551,23 +624,21 @@ export const AdminPortal = ({
 
           {portalMode === 'admin' || contributorSubTab === 'login' ? (
             <form onSubmit={handleLogin} className="space-y-4">
-              {portalMode === 'admin' && (
-                <input
-                  type="email"
-                  required
-                  placeholder="Admin Email (e.g. abdullahiabdulqaharak@gmail.com)"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm"
-                />
-              )}
+              <input
+                type="email"
+                required
+                placeholder={portalMode === 'admin' ? 'Admin Email (e.g. abdullahiabdulqaharak@gmail.com)' : 'Your Registered Email Address'}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm"
+              />
               <input
                 type="password"
                 required
-                placeholder={portalMode === 'admin' ? 'Enter Admin Password...' : 'Enter Writer Invite Code...'}
+                placeholder={portalMode === 'admin' ? 'Enter Admin Password...' : 'Enter Your Account Password...'}
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm text-center font-mono tracking-widest text-lg"
+                className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm"
               />
               {error && <p className="text-xs text-red-600 font-semibold bg-red-50 p-2.5 rounded-lg border border-red-200 text-center">{error}</p>}
               <button
@@ -575,7 +646,7 @@ export const AdminPortal = ({
                 disabled={authLoading}
                 className="w-full py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold text-sm rounded-xl shadow"
               >
-                {authLoading ? 'Signing in...' : portalMode === 'admin' ? 'Unlock Admin Command →' : 'Unlock Author Studio →'}
+                {authLoading ? 'Signing in...' : portalMode === 'admin' ? 'Unlock Admin Command →' : 'Sign In to Author Studio →'}
               </button>
             </form>
           ) : (
@@ -585,7 +656,7 @@ export const AdminPortal = ({
                   <div className="text-3xl">🎉</div>
                   <h4 className="font-bold text-teal-900 text-sm">Application Submitted Successfully!</h4>
                   <p className="text-xs text-teal-800 leading-relaxed">
-                    Your credentials have been queued for administrative verification. Once reviewed by the AQMedTech Editorial Board, your contributor profile and badge will be activated.
+                    Your account and credentials have been submitted for review. If prompted, confirm your email address, and once approved by the AQMedTech Editorial Board, sign in with your email and password.
                   </p>
                   <button
                     onClick={() => {
@@ -673,6 +744,19 @@ export const AdminPortal = ({
                   </div>
 
                   <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Create Account Password (min. 6 characters) *</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      placeholder="Choose a secure password for your Author Studio login"
+                      value={regForm.password}
+                      onChange={(e) => setRegForm((p) => ({ ...p, password: e.target.value }))}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Short Author Biography *</label>
                     <textarea
                       rows={2}
@@ -684,8 +768,14 @@ export const AdminPortal = ({
                     />
                   </div>
 
-                  <button type="submit" className="w-full py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow">
-                    Submit Contributor Application →
+                  {error && <p className="text-xs text-red-600 font-semibold bg-red-50 p-2 rounded-lg border border-red-200 text-center">{error}</p>}
+
+                  <button
+                    type="submit"
+                    disabled={authLoading}
+                    className="w-full py-3 bg-teal-600 hover:bg-teal-700 disabled:opacity-60 text-white font-bold text-xs rounded-xl shadow"
+                  >
+                    {authLoading ? 'Submitting Application...' : 'Submit Contributor Application →'}
                   </button>
                 </form>
               )}
@@ -725,7 +815,7 @@ export const AdminPortal = ({
         </div>
         <button
           onClick={async () => {
-            if (role === 'admin') await supabase.auth.signOut();
+            await supabase.auth.signOut();
             setRole(null);
             onExit();
           }}
@@ -1619,7 +1709,12 @@ export const AdminPortal = ({
                       {lead.name} — <span className="text-blue-600 font-mono">{lead.phone}</span>
                     </h4>
                     <p className="text-xs text-slate-500 mt-1">
-                      Budget: <strong>{lead.budget || 'Flexible'}</strong> · Email: {lead.email || 'N/A'}
+                      {lead.budget ? (
+                        <>
+                          Budget: <strong>{lead.budget}</strong> ·{' '}
+                        </>
+                      ) : null}
+                      Email: {lead.email || 'N/A'}
                     </p>
                     {lead.details && <p className="text-xs text-slate-600 mt-2 bg-white p-2 rounded border border-slate-100 italic">&ldquo;{lead.details}&rdquo;</p>}
                   </div>
