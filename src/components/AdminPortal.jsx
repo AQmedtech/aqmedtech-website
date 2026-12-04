@@ -7,6 +7,7 @@ import {
   mapArticleFromDb,
   mapContributorFromDb,
 } from '../lib/supabase';
+import { sendAdminPushNotification } from '../lib/pwaPush';
 
 export const AdminPortal = ({
   articles,
@@ -361,6 +362,14 @@ export const AdminPortal = ({
     } catch (err) {}
 
     onUpdateArticles([savedArt, ...articles]);
+    if (status === 'approved') {
+      sendAdminPushNotification({
+        title: `📰 New ${articleForm.category} Article`,
+        body: `${articleForm.title.trim()} — by ${articleForm.authorName.trim()}`,
+        url: './',
+        tag: `article-${savedArt.id}`,
+      });
+    }
     setArticleForm({
       title: '',
       category: 'Health & Medicine',
@@ -379,7 +388,16 @@ export const AdminPortal = ({
     try {
       await supabase.from('articles').update({ status: 'approved' }).eq('id', articleId);
     } catch (err) {}
+    const approvedArt = articles.find((a) => a.id === articleId);
     onUpdateArticles(articles.map((a) => (a.id === articleId ? { ...a, status: 'approved' } : a)));
+    if (approvedArt) {
+      sendAdminPushNotification({
+        title: `📰 New ${approvedArt.category || 'Health & Tech'} Article`,
+        body: `${approvedArt.title} — by ${approvedArt.authorName}`,
+        url: './',
+        tag: `article-${articleId}`,
+      });
+    }
   };
 
   const handleRejectArticle = async (articleId) => {
@@ -457,6 +475,12 @@ export const AdminPortal = ({
         if (data) newAd = mapAdFromDb(data);
       } catch (err) {}
       onUpdateAds([newAd, ...ads]);
+      sendAdminPushNotification({
+        title: '🛍️ New Product on AQMedTech',
+        body: `${newAd.title} (${newAd.price}) is now available in the Marketplace!`,
+        url: './',
+        tag: `ad-${newAd.id}`,
+      });
     }
     setAdForm(emptyAdForm);
     setAdSuccess(true);

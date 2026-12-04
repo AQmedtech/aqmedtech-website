@@ -28,6 +28,7 @@ import {
 } from './components/PublicSections';
 import { AdminPortal } from './components/AdminPortal';
 import { HireModal } from './components/HireModal';
+import { InstallAndAlertsBar } from './components/InstallAndAlertsBar';
 
 const App = () => {
   const [currentPage, setCurrentPage] = React.useState('home');
@@ -340,6 +341,7 @@ const App = () => {
       </footer>
 
       <HireModal isOpen={modalOpen} onClose={() => setModalOpen(false)} initialType={modalType} />
+      <InstallAndAlertsBar />
 
       <div className="fixed bottom-6 right-6 z-40 group">
         <a

@@ -7,8 +7,38 @@ echo        AQMedTech Innovations - Push to GitHub
 echo ========================================================
 echo.
 
-REM 1. Vite project (Cloudflare Pages builds index.html -> dist automatically)
-echo [*] Preparing Vite project files for GitHub & Cloudflare Pages...
+REM 0. Locate git.exe if not already on PATH
+where git >nul 2>nul
+if %ERRORLEVEL% NEQ 0 (
+    if exist "C:\Program Files\Git\cmd\git.exe" (
+        set "PATH=C:\Program Files\Git\cmd;%PATH%"
+    ) else if exist "C:\Git\cmd\git.exe" (
+        set "PATH=C:\Git\cmd;%PATH%"
+    ) else if exist "C:\Program Files (x86)\Git\cmd\git.exe" (
+        set "PATH=C:\Program Files (x86)\Git\cmd;%PATH%"
+    ) else if exist "%LOCALAPPDATA%\Programs\Git\cmd\git.exe" (
+        set "PATH=%LOCALAPPDATA%\Programs\Git\cmd;%PATH%"
+    ) else (
+        for /d %%D in ("%LOCALAPPDATA%\GitHubDesktop\app-*") do (
+            if exist "%%D\resources\app\git\cmd\git.exe" (
+                set "PATH=%%D\resources\app\git\cmd;%PATH%"
+            )
+        )
+    )
+)
+
+where git >nul 2>nul
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Git was not found on this computer!
+    echo Please install Git for Windows from: https://git-scm.com/download/win
+    echo Or open GitHub Desktop to commit and push your changes.
+    echo.
+    pause
+    exit /b 1
+)
+
+REM 1. Vite project (Cloudflare builds dist automatically)
+echo [*] Preparing Vite project files for GitHub and Cloudflare...
 
 REM 2. Git Setup & Configuration
 if not exist ".git" (
@@ -26,7 +56,7 @@ echo [*] Staging all files...
 git add .
 
 echo [*] Committing changes...
-git commit -m "feat: enforce personal Supabase Auth for approved contributors and remove budget field from HireModal"
+git commit -m "feat: add PWA installability and Web Push notifications via Supabase Edge Function"
 
 echo.
 echo [*] Pushing to GitHub (aqmedtech-website)...
@@ -36,12 +66,12 @@ if %ERRORLEVEL% EQU 0 (
     echo.
     echo ========================================================
     echo  [SUCCESS] Pushed to GitHub successfully!
-    echo  Your site is live at:
-    echo  https://aqmedtech.github.io/aqmedtech-website/
+    echo  Cloudflare will update your live site in ~1 minute:
+    echo  https://aqmedtech-website.abdullahiabdulqaharak.workers.dev/
     echo ========================================================
 ) else (
     echo.
-    echo [!] Pushing with credentials helper...
+    echo [!] Retrying push with upstream tracking...
     git push -u origin main
 )
 
