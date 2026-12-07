@@ -334,7 +334,7 @@ const App = () => {
                 <a href={`https://wa.me/${SITE_CONFIG.whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="text-teal-400 font-semibold">
                   +234 810 644 0538
                 </a>{' '}
-                · Email: <span className="text-slate-400">abdullahiabdulqaharak@gmail.com</span>
+                · Email: <span className="text-slate-400">aqmedtech1@gmail.com</span>
               </p>
             </div>
             <div>
@@ -359,7 +359,7 @@ const App = () => {
             </div>
             <div>
               <h4 className="text-white font-bold text-xs uppercase tracking-wider mb-3">Agency Info</h4>
-              <p className="text-xs text-slate-400 leading-relaxed mb-2">📍 Lagos, Nigeria &amp; Worldwide Remote</p>
+              <p className="text-xs text-slate-400 leading-relaxed mb-2">📍 Jos, Plateau State, Nigeria &amp; Worldwide Remote</p>
               <button onClick={() => openModal('website')} className="mt-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold">
                 Hire Us Now
               </button>

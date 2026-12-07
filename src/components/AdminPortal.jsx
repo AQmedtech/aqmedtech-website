@@ -651,7 +651,7 @@ export const AdminPortal = ({
               <input
                 type="email"
                 required
-                placeholder={portalMode === 'admin' ? 'Admin Email (e.g. abdullahiabdulqaharak@gmail.com)' : 'Your Registered Email Address'}
+                placeholder={portalMode === 'admin' ? 'Admin Email (e.g. aqmedtech1@gmail.com)' : 'Your Registered Email Address'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-500 focus:outline-none text-sm"
