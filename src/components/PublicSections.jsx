@@ -132,7 +132,7 @@ export const Hero = ({ onOpenModal }) => {
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 text-center flex flex-col items-center gap-6">
         <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide border border-blue-500/30 bg-blue-500/10 text-blue-300">
           <span className="w-2 h-2 rounded-full bg-teal-400 inline-block animate-ping" />
-          Nigeria&apos;s Premier Health-Tech Agency &amp; Ad Platform
+          Medic-Led Health-Tech Studio • Jos, Nigeria &amp; Worldwide
         </div>
 
         <h1 className="text-4xl sm:text-5xl md:text-6xl font-black text-white leading-tight tracking-tight max-w-4xl">
@@ -144,13 +144,13 @@ export const Hero = ({ onOpenModal }) => {
               WebkitTextFillColor: 'transparent',
             }}
           >
-            High-Performance Websites,
+            Fast Websites, Clinic &amp; Health Apps
           </span>{' '}
-          Custom Health Apps &amp; Drive Traffic.
+          &amp; Digital Growth Platforms.
         </h1>
 
         <p className="text-slate-300 text-base sm:text-lg md:text-xl max-w-2xl leading-relaxed">
-          From full-stack software engineering and medical-grade digital apps to high-traffic product advertising—AQMedTech turns your vision into reality.
+          Combining real medical insight with modern full-stack engineering—helping clinics, pharmacies, medical labs, and ambitious businesses launch reliable websites, Micro EMRs, health apps, and high-converting product ads.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-4 mt-2">
@@ -175,6 +175,88 @@ export const Hero = ({ onOpenModal }) => {
               ✅ {stat}
             </span>
           ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export const AboutSection = () => {
+  return (
+    <section className="bg-slate-50 py-16 sm:py-20 border-b border-slate-200">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          <div className="lg:col-span-7 space-y-4">
+            <span className="inline-block text-xs font-bold tracking-widest uppercase px-3 py-1 rounded-full text-blue-700 bg-blue-50 border border-blue-200">
+              MEDIC-LED HEALTH-TECH STUDIO
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
+              Where Medical Training Meets Modern Software Engineering
+            </h2>
+            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+              <strong>AQMedTech Innovations</strong> is founded and led by an <strong>MBBS Medical Scholar &amp; Full-Stack Software Engineer</strong> based in{' '}
+              <strong>Jos, Plateau State, Nigeria</strong>, serving healthcare organizations and ambitious businesses nationwide and worldwide.
+            </p>
+            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+              Combining firsthand clinical training with modern web and application development allows us to understand healthcare systems from the inside out—from patient booking and{' '}
+              <strong>Micro EMR</strong> workflows to <strong>pharmacy</strong> and <strong>medical laboratory</strong> operations. That dual background helps us turn your ideas into fast, intuitive, and dependable digital platforms with clarity and precision.
+            </p>
+            <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
+              That same medical foundation also guides our <strong>Health &amp; Tech News Hub</strong> and <strong>Marketplace</strong>, giving readers, students, and buyers a platform they can trust for reliable information and quality healthcare solutions.
+            </p>
+          </div>
+
+          <div className="lg:col-span-5">
+            <div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200 shadow-xl">
+              <div className="flex items-center gap-4 pb-5 mb-5 border-b border-slate-100">
+                <div
+                  className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-black text-xl shadow-md flex-shrink-0"
+                  style={{ background: 'linear-gradient(135deg,#2563EB,#0D9488)' }}
+                >
+                  AQ
+                </div>
+                <div>
+                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 mb-1">
+                    🩺 Medicine × Technology
+                  </span>
+                  <h3 className="font-black text-slate-900 text-base leading-tight">Founder &amp; Lead Health-Tech Architect</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">MBBS Medical Scholar · Full-Stack Web &amp; Health App Developer</p>
+                </div>
+              </div>
+
+              <ul className="space-y-3.5 text-xs sm:text-sm text-slate-600 mb-6">
+                <li className="flex items-start gap-2.5">
+                  <span className="text-base leading-none mt-0.5">🏥</span>
+                  <span>
+                    <strong className="text-slate-900">Clinical Workflow Fluency:</strong> Clinic websites, Micro EMRs, pharmacy &amp; MedLab platforms designed around how healthcare teams actually operate.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="text-base leading-none mt-0.5">📱</span>
+                  <span>
+                    <strong className="text-slate-900">Purpose-Built Health Apps:</strong> Engineered for speed, clarity, and real-world patient and clinician usability.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="text-base leading-none mt-0.5">✅</span>
+                  <span>
+                    <strong className="text-slate-900">Trusted Health-Tech Ecosystem:</strong> Articles and marketplace solutions curated with genuine medical perspective.
+                  </span>
+                </li>
+              </ul>
+
+              <a
+                href={`https://wa.me/${SITE_CONFIG.whatsappNumber}?text=Hello%20AQMedTech!%20I%20would%20like%20to%20discuss%20a%20website%20or%20health-tech%20project.`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-3 rounded-xl font-bold text-xs sm:text-sm text-white flex items-center justify-center gap-2 shadow hover:opacity-95 transition-all"
+                style={{ background: '#25D366' }}
+              >
+                <Icons.MessageCircle size={16} />
+                <span>Discuss Your Project on WhatsApp</span>
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </section>

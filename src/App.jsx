@@ -19,6 +19,7 @@ import {
 import {
   Navbar,
   Hero,
+  AboutSection,
   Services,
   Portfolio,
   AdCard,
@@ -173,6 +174,7 @@ const App = () => {
         {currentPage === 'home' && (
           <div>
             <Hero onOpenModal={openModal} onNavigate={navigate} />
+            <AboutSection />
             <Services onOpenModal={openModal} />
 
             {/* Strip 1: Featured Portfolio Projects */}
