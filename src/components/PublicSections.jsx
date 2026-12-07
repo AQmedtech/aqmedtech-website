@@ -187,11 +187,8 @@ export const AboutSection = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-4">
-            <span className="inline-block text-xs font-bold tracking-widest uppercase px-3 py-1 rounded-full text-blue-700 bg-blue-50 border border-blue-200">
-              MEDIC-LED HEALTH-TECH STUDIO
-            </span>
             <h2 className="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
-              Where Medical Training Meets Modern Software Engineering
+              ABOUT US
             </h2>
             <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
               <strong>AQMedTech Innovations</strong> is founded and led by an <strong>MBBS Medical Scholar &amp; Full-Stack Software Engineer</strong> based in{' '}
