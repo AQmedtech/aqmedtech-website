@@ -53,7 +53,7 @@ export const PORTFOLIO_PROJECTS = [
       'The AQMedTech Innovations platform itself — a multi-pillar digital ecosystem combining a tech agency portfolio, product ad marketplace, and expert health-tech news hub.',
     techStack: ['React', 'Vite', 'Supabase', 'Tailwind CSS'],
     imageUrl: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600',
-    liveUrl: 'https://aqmedtech-website.abdullahiabdulqaharak.workers.dev/',
+    liveUrl: 'https://aqmedtech.com/',
     featured: true,
     year: 2024,
   },

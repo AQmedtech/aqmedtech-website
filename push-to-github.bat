@@ -53,7 +53,7 @@ echo [*] Staging all files...
 "%GIT_EXE%" add .
 
 echo [*] Committing changes...
-"%GIT_EXE%" commit -m "chore: update About section heading to ABOUT US and remove badge"
+"%GIT_EXE%" commit -m "chore: update canonical, sitemap, Open Graph, and portfolio URLs to https://aqmedtech.com"
 
 echo.
 echo [*] Pushing to GitHub (aqmedtech-website)...
@@ -64,7 +64,7 @@ if %ERRORLEVEL% EQU 0 (
     echo ========================================================
     echo  [SUCCESS] Pushed to GitHub successfully!
     echo  Cloudflare will update your live site in ~1 minute:
-    echo  https://aqmedtech-website.abdullahiabdulqaharak.workers.dev/
+    echo  https://aqmedtech.com/
     echo ========================================================
 ) else (
     echo.
