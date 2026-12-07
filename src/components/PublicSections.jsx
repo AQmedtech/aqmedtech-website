@@ -993,12 +993,18 @@ export const ArticleReader = ({ article, ads, onBack, onUpdateArticle, onOpenMod
   );
 };
 
-export const NewsPage = ({ articles, ads, onUpdateArticle, onOpenModal }) => {
-  const [selectedArticle, setSelectedArticle] = React.useState(null);
+export const NewsPage = ({ articles, ads, initialArticle = null, onClearInitialArticle, onUpdateArticle, onOpenModal }) => {
+  const [selectedArticle, setSelectedArticle] = React.useState(initialArticle);
   const [activeCategory, setActiveCategory] = React.useState('All');
   const [searchQuery, setSearchQuery] = React.useState('');
   const { Search } = Icons;
   const categories = ['All', 'Health & Medicine', 'Tech & Innovation', 'Business Growth'];
+
+  React.useEffect(() => {
+    if (initialArticle) {
+      setSelectedArticle(initialArticle);
+    }
+  }, [initialArticle]);
 
   const publicArticles = articles.filter((a) => a.status === 'approved' || !a.status);
 
@@ -1018,7 +1024,10 @@ export const NewsPage = ({ articles, ads, onUpdateArticle, onOpenModal }) => {
       <ArticleReader
         article={selectedArticle}
         ads={ads}
-        onBack={() => setSelectedArticle(null)}
+        onBack={() => {
+          setSelectedArticle(null);
+          if (onClearInitialArticle) onClearInitialArticle();
+        }}
         onUpdateArticle={(updated) => {
           onUpdateArticle(updated);
           setSelectedArticle(updated);

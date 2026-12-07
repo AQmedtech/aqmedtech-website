@@ -32,6 +32,7 @@ import { InstallAndAlertsBar } from './components/InstallAndAlertsBar';
 
 const App = () => {
   const [currentPage, setCurrentPage] = React.useState('home');
+  const [selectedNewsArticle, setSelectedNewsArticle] = React.useState(null);
   const [portalType, setPortalType] = React.useState('admin');
   const [modalOpen, setModalOpen] = React.useState(false);
   const [modalType, setModalType] = React.useState('website');
@@ -199,7 +200,14 @@ const App = () => {
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {approvedArticles.slice(0, 3).map((art) => (
-                    <ArticleCard key={art.id} article={art} onClick={() => navigate('news')} />
+                    <ArticleCard
+                      key={art.id}
+                      article={art}
+                      onClick={(clickedArticle) => {
+                        setSelectedNewsArticle(clickedArticle);
+                        navigate('news');
+                      }}
+                    />
                   ))}
                 </div>
               </div>
@@ -259,7 +267,16 @@ const App = () => {
 
         {currentPage === 'marketplace' && <MarketplacePage ads={ads} onOpenModal={openModal} />}
 
-        {currentPage === 'news' && <NewsPage articles={articles} ads={ads} onUpdateArticle={handleUpdateSingleArticle} onOpenModal={openModal} />}
+        {currentPage === 'news' && (
+          <NewsPage
+            articles={articles}
+            ads={ads}
+            initialArticle={selectedNewsArticle}
+            onClearInitialArticle={() => setSelectedNewsArticle(null)}
+            onUpdateArticle={handleUpdateSingleArticle}
+            onOpenModal={openModal}
+          />
+        )}
 
         {currentPage === 'admin' && (
           <AdminPortal
