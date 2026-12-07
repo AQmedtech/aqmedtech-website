@@ -366,7 +366,7 @@ export const AdminPortal = ({
       sendAdminPushNotification({
         title: `📰 New ${articleForm.category} Article`,
         body: `${articleForm.title.trim()} — by ${articleForm.authorName.trim()}`,
-        url: './',
+        url: `/#article-${savedArt.id}`,
         tag: `article-${savedArt.id}`,
       });
     }
@@ -394,7 +394,7 @@ export const AdminPortal = ({
       sendAdminPushNotification({
         title: `📰 New ${approvedArt.category || 'Health & Tech'} Article`,
         body: `${approvedArt.title} — by ${approvedArt.authorName}`,
-        url: './',
+        url: `/#article-${articleId}`,
         tag: `article-${articleId}`,
       });
     }
@@ -478,7 +478,7 @@ export const AdminPortal = ({
       sendAdminPushNotification({
         title: '🛍️ New Product on AQMedTech',
         body: `${newAd.title} (${newAd.price}) is now available in the Marketplace!`,
-        url: './',
+        url: '/#marketplace',
         tag: `ad-${newAd.id}`,
       });
     }

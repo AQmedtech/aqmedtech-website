@@ -33,6 +33,7 @@ import { InstallAndAlertsBar } from './components/InstallAndAlertsBar';
 const App = () => {
   const [currentPage, setCurrentPage] = React.useState('home');
   const [selectedNewsArticle, setSelectedNewsArticle] = React.useState(null);
+  const [pendingArticleId, setPendingArticleId] = React.useState(null);
   const [portalType, setPortalType] = React.useState('admin');
   const [modalOpen, setModalOpen] = React.useState(false);
   const [modalType, setModalType] = React.useState('website');
@@ -115,12 +116,23 @@ const App = () => {
 
   React.useEffect(() => {
     const checkHash = () => {
-      if (window.location.hash === '#admin') {
+      const hash = window.location.hash || '';
+      if (hash === '#admin') {
         setPortalType('admin');
         setCurrentPage('admin');
-      } else if (window.location.hash === '#contributor') {
+      } else if (hash === '#contributor') {
         setPortalType('contributor');
         setCurrentPage('admin');
+      } else if (hash === '#marketplace' || hash.startsWith('#ad-')) {
+        setCurrentPage('marketplace');
+      } else if (hash.startsWith('#article-')) {
+        const idStr = hash.replace('#article-', '').trim();
+        if (idStr) {
+          setPendingArticleId(idStr);
+          setCurrentPage('news');
+        }
+      } else if (hash === '#news') {
+        setCurrentPage('news');
       }
     };
     checkHash();
@@ -139,6 +151,16 @@ const App = () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, []);
+
+  React.useEffect(() => {
+    if (!pendingArticleId || !articles || articles.length === 0) return;
+    const match = articles.find((a) => String(a.id) === String(pendingArticleId));
+    if (match) {
+      setSelectedNewsArticle(match);
+      setCurrentPage('news');
+      setPendingArticleId(null);
+    }
+  }, [pendingArticleId, articles]);
 
   const { ArrowRight } = Icons;
   const approvedArticles = articles.filter((a) => a.status === 'approved' || !a.status);
