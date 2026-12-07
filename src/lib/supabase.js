@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { compressImageFile } from '../data/seedData';
+import { compressImageFile, compressImageToBlob } from '../data/seedData';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://zrjdorsiftyqyhqwpqql.supabase.co';
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_TICqiQ8kg2o4KmcZ2NtqbQ_kPzKBgMx';
@@ -20,26 +20,30 @@ export function getClientToken() {
 }
 
 export async function uploadMediaImage(file, folder = 'uploads', maxWidth = 1000) {
-  const compressedDataUrl = await compressImageFile(file, maxWidth, 0.75);
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData?.session) {
-      return compressedDataUrl;
+      return await compressImageFile(file, maxWidth, 0.78);
     }
-    const res = await fetch(compressedDataUrl);
-    const blob = await res.blob();
-    const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
+
+    const blob = await compressImageToBlob(file, maxWidth, 0.78);
+    const mimeType = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/webp';
+    const ext = mimeType === 'image/jpeg' ? 'jpg' : mimeType === 'image/png' ? 'png' : 'webp';
+    const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
     const { error } = await supabase.storage.from('media').upload(filePath, blob, {
-      contentType: 'image/webp',
+      contentType: mimeType,
       upsert: false,
     });
     if (error) {
-      return compressedDataUrl;
+      console.error('Supabase Storage upload error:', error);
+      return await compressImageFile(file, maxWidth, 0.78);
     }
     const { data: pub } = supabase.storage.from('media').getPublicUrl(filePath);
-    return pub?.publicUrl || compressedDataUrl;
+    return pub?.publicUrl || (await compressImageFile(file, maxWidth, 0.78));
   } catch (e) {
-    return compressedDataUrl;
+    console.error('uploadMediaImage fallback:', e);
+    return await compressImageFile(file, maxWidth, 0.78);
   }
 }
 
