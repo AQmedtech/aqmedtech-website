@@ -7,60 +7,57 @@ echo        AQMedTech Innovations - Push to GitHub
 echo ========================================================
 echo.
 
-REM 0. Locate git.exe if not already on PATH
-where git >nul 2>nul
-if %ERRORLEVEL% NEQ 0 (
-    if exist "C:\Program Files\Git\cmd\git.exe" (
-        set "PATH=C:\Program Files\Git\cmd;%PATH%"
-    ) else if exist "C:\Git\cmd\git.exe" (
-        set "PATH=C:\Git\cmd;%PATH%"
-    ) else if exist "C:\Program Files (x86)\Git\cmd\git.exe" (
-        set "PATH=C:\Program Files (x86)\Git\cmd;%PATH%"
-    ) else if exist "%LOCALAPPDATA%\Programs\Git\cmd\git.exe" (
-        set "PATH=%LOCALAPPDATA%\Programs\Git\cmd;%PATH%"
-    ) else (
-        for /d %%D in ("%LOCALAPPDATA%\GitHubDesktop\app-*") do (
-            if exist "%%D\resources\app\git\cmd\git.exe" (
-                set "PATH=%%D\resources\app\git\cmd;%PATH%"
-            )
-        )
+REM Always use clean user-folder Portable MinGit (completely bypasses locked C:\Program Files\Git)
+set "GIT_EXE=%LOCALAPPDATA%\AQMedTech-MinGit\cmd\git.exe"
+
+if not exist "%GIT_EXE%" (
+    echo [*] Downloading clean Portable MinGit into your user folder...
+    echo [*] This only happens once and avoids the locked Program Files folder.
+    if not exist "%LOCALAPPDATA%\AQMedTech-MinGit" mkdir "%LOCALAPPDATA%\AQMedTech-MinGit"
+    curl -L --progress-bar "https://github.com/git-for-windows/git/releases/download/v2.47.1.windows.1/MinGit-2.47.1-64-bit.zip" -o "%TEMP%\mingit.zip"
+    if %ERRORLEVEL% NEQ 0 (
+        echo [ERROR] Download failed. Please check your internet connection and try again.
+        pause
+        exit /b 1
     )
+    echo [*] Extracting Portable MinGit...
+    tar -xf "%TEMP%\mingit.zip" -C "%LOCALAPPDATA%\AQMedTech-MinGit"
+    del /q "%TEMP%\mingit.zip" >nul 2>nul
+    if not exist "%GIT_EXE%" (
+        echo [ERROR] Could not extract Portable Git.
+        pause
+        exit /b 1
+    )
+    echo [OK] Clean Portable Git is ready!
 )
 
-where git >nul 2>nul
-if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Git was not found on this computer!
-    echo Please install Git for Windows from: https://git-scm.com/download/win
-    echo Or open GitHub Desktop to commit and push your changes.
-    echo.
-    pause
-    exit /b 1
-)
+set "PATH=%LOCALAPPDATA%\AQMedTech-MinGit\cmd;%LOCALAPPDATA%\AQMedTech-MinGit\mingw64\bin;%PATH%"
 
 REM 1. Vite project (Cloudflare builds dist automatically)
+echo.
 echo [*] Preparing Vite project files for GitHub and Cloudflare...
 
 REM 2. Git Setup & Configuration
 if not exist ".git" (
     echo [*] Initializing Git repository...
-    git init -b main
+    "%GIT_EXE%" init -b main
 ) else (
-    git branch -M main
+    "%GIT_EXE%" branch -M main
 )
 
-git config user.name "AQmedtech"
-git config user.email "abdullahiabdulqaharak@gmail.com"
-git remote set-url origin https://github.com/AQmedtech/aqmedtech-website.git 2>nul || git remote add origin https://github.com/AQmedtech/aqmedtech-website.git
+"%GIT_EXE%" config user.name "AQmedtech"
+"%GIT_EXE%" config user.email "abdullahiabdulqaharak@gmail.com"
+"%GIT_EXE%" remote set-url origin https://github.com/AQmedtech/aqmedtech-website.git 2>nul || "%GIT_EXE%" remote add origin https://github.com/AQmedtech/aqmedtech-website.git
 
 echo [*] Staging all files...
-git add .
+"%GIT_EXE%" add .
 
 echo [*] Committing changes...
-git commit -m "fix: clean portfolio/ad links, open clicked homepage articles directly, and fix image blob uploads"
+"%GIT_EXE%" commit -m "fix: clean portfolio/ad links, open clicked homepage articles directly, PWA/push, and fix image blob uploads"
 
 echo.
 echo [*] Pushing to GitHub (aqmedtech-website)...
-git push origin main
+"%GIT_EXE%" push origin main
 
 if %ERRORLEVEL% EQU 0 (
     echo.
@@ -72,7 +69,7 @@ if %ERRORLEVEL% EQU 0 (
 ) else (
     echo.
     echo [!] Retrying push with upstream tracking...
-    git push -u origin main
+    "%GIT_EXE%" push -u origin main
 )
 
 echo.
