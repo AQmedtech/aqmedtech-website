@@ -49,11 +49,16 @@ if not exist ".git" (
 "%GIT_EXE%" config user.email "abdullahiabdulqaharak@gmail.com"
 "%GIT_EXE%" remote set-url origin https://github.com/AQmedtech/aqmedtech-website.git 2>nul || "%GIT_EXE%" remote add origin https://github.com/AQmedtech/aqmedtech-website.git
 
+echo [*] Ensuring official company logo is copied into public\logo.jpg...
+if exist "C:\Users\HomePC\.gemini\antigravity\brain\cb508389-ab09-4fc8-9aa4-a573b846b8dc\.user_uploaded\media_1796756411584_18ebce53.jpg" (
+    copy /Y "C:\Users\HomePC\.gemini\antigravity\brain\cb508389-ab09-4fc8-9aa4-a573b846b8dc\.user_uploaded\media_1796756411584_18ebce53.jpg" "public\logo.jpg" >nul
+)
+
 echo [*] Staging all files...
 "%GIT_EXE%" add .
 
 echo [*] Committing changes...
-"%GIT_EXE%" commit -m "feat: add article Copy Link & WhatsApp share URL, Admin Edit/Delete for published articles, and Admin comment replies"
+"%GIT_EXE%" commit -m "feat: add official AQMedTech company logo, article Copy Link, Admin article edit/delete, and comment replies"
 
 echo.
 echo [*] Pushing to GitHub (aqmedtech-website)...

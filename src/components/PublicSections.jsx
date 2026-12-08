@@ -17,10 +17,12 @@ export const Navbar = ({ currentPage, onNavigate, onOpenModal }) => {
     <nav className="fixed top-0 left-0 right-0 z-50" style={{ background: 'rgba(15,23,42,0.96)', backdropFilter: 'blur(12px)' }}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16">
-          <div className="flex items-center gap-2 cursor-pointer" onClick={() => onNavigate('home')}>
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-xs" style={{ background: 'linear-gradient(135deg,#2563EB,#0D9488)' }}>
-              AQ
-            </div>
+          <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => onNavigate('home')}>
+            <img
+              src="./logo.jpg"
+              alt="AQMedTech Innovations Logo"
+              className="w-10 h-10 rounded-xl bg-white p-0.5 object-contain shadow-sm border border-white/20"
+            />
             <div>
               <span className="text-white font-black text-lg tracking-tight">AQMedTech</span>
               <div className="text-xs font-medium hidden sm:block" style={{ color: '#0D9488' }}>

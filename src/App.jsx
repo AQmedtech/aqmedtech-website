@@ -322,10 +322,12 @@ const App = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div className="md:col-span-2">
-              <div className="flex items-center gap-2 cursor-pointer mb-3" onClick={() => navigate('home')}>
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-black text-xs" style={{ background: 'linear-gradient(135deg,#2563EB,#0D9488)' }}>
-                  AQ
-                </div>
+              <div className="flex items-center gap-2.5 cursor-pointer mb-3" onClick={() => navigate('home')}>
+                <img
+                  src="./logo.jpg"
+                  alt="AQMedTech Innovations Logo"
+                  className="w-10 h-10 rounded-xl bg-white p-0.5 object-contain shadow-sm border border-white/20"
+                />
                 <span className="text-white font-black text-lg">AQMedTech Innovations</span>
               </div>
               <p className="text-slate-400 text-xs sm:text-sm max-w-md leading-relaxed mb-4">
