@@ -54,14 +54,11 @@ if exist "C:\Users\HomePC\.gemini\antigravity\brain\cb508389-ab09-4fc8-9aa4-a573
     copy /Y "C:\Users\HomePC\.gemini\antigravity\brain\cb508389-ab09-4fc8-9aa4-a573b846b8dc\.user_uploaded\media_1796756411584_18ebce53.jpg" "public\logo.jpg" >nul
 )
 
-echo [*] Generating square PNG PWA icons (180x180 iOS, 192x192 & 512x512 Android)...
-powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\generate-pwa-icons.ps1"
-
 echo [*] Staging all files...
 "%GIT_EXE%" add .
 
 echo [*] Committing changes...
-"%GIT_EXE%" commit -m "fix: generate square PNG PWA icons (180, 192, 512) for Android and iOS install"
+"%GIT_EXE%" commit -m "fix: generate square PNG PWA icons during Cloudflare build so Install button and logo work reliably"
 
 echo.
 echo [*] Pushing to GitHub (aqmedtech-website)...
