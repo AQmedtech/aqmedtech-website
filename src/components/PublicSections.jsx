@@ -780,8 +780,20 @@ export const ArticleReader = ({ article, ads, onBack, onUpdateArticle, onOpenMod
     } catch (e) {}
   };
 
-  const shareMsg = encodeURIComponent(`📰 "${article.title}" — Read this medical & tech article on AQMedTech!`);
+  const [copiedLink, setCopiedLink] = React.useState(false);
+  const articleUrl = `${window.location.origin}/#article-${article.id}`;
+  const shareMsg = encodeURIComponent(`📰 "${article.title}"\n\nRead the full article on AQMedTech:\n${articleUrl}`);
   const handleShare = () => window.open(`https://wa.me/?text=${shareMsg}`, '_blank');
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(articleUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+    } catch (e) {
+      window.prompt('Copy this article link:', articleUrl);
+    }
+  };
 
   const handleComment = async (e) => {
     e.preventDefault();
@@ -830,6 +842,14 @@ export const ArticleReader = ({ article, ads, onBack, onUpdateArticle, onOpenMod
               <span>
                 {likesCount} <span className="hidden sm:inline">{likesCount === 1 ? 'Like' : 'Likes'}</span>
               </span>
+            </button>
+            <button
+              onClick={handleCopyLink}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition-all shadow-sm"
+              title="Copy direct link to this article"
+            >
+              <span>{copiedLink ? '✅' : '🔗'}</span>
+              <span className="hidden sm:inline">{copiedLink ? 'Link Copied!' : 'Copy Link'}</span>
             </button>
             <button onClick={handleShare} className="flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white shadow" style={{ background: '#25D366' }}>
               <Share2 size={14} /> <span className="hidden sm:inline">Share on WhatsApp</span>
@@ -1007,6 +1027,12 @@ export const ArticleReader = ({ article, ads, onBack, onUpdateArticle, onOpenMod
                 {liked ? 'Liked!' : 'Like Article'} ({likesCount})
               </span>
             </button>
+            <button
+              onClick={handleCopyLink}
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-900 hover:bg-slate-800 text-white shadow flex items-center justify-center gap-1.5"
+            >
+              <span>{copiedLink ? '✅ Copied!' : '🔗 Copy Link'}</span>
+            </button>
             <button onClick={handleShare} className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow flex items-center justify-center gap-1.5" style={{ background: '#25D366' }}>
               <Share2 size={14} /> WhatsApp
             </button>
@@ -1085,6 +1111,15 @@ export const NewsPage = ({ articles, ads, initialArticle = null, onClearInitialA
     }
   }, [initialArticle]);
 
+  React.useEffect(() => {
+    if (selectedArticle?.id) {
+      const targetHash = `#article-${selectedArticle.id}`;
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', targetHash);
+      }
+    }
+  }, [selectedArticle]);
+
   const publicArticles = articles.filter((a) => a.status === 'approved' || !a.status);
 
   const filtered = publicArticles.filter((article) => {
@@ -1106,6 +1141,7 @@ export const NewsPage = ({ articles, ads, initialArticle = null, onClearInitialA
         onBack={() => {
           setSelectedArticle(null);
           if (onClearInitialArticle) onClearInitialArticle();
+          window.history.replaceState(null, '', '#news');
         }}
         onUpdateArticle={(updated) => {
           onUpdateArticle(updated);

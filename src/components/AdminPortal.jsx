@@ -40,7 +40,7 @@ export const AdminPortal = ({
   });
   const [regSuccess, setRegSuccess] = React.useState(false);
 
-  const [articleForm, setArticleForm] = React.useState({
+  const emptyArticleForm = {
     title: '',
     category: 'Health & Medicine',
     authorName: '',
@@ -49,8 +49,13 @@ export const AdminPortal = ({
     authorBio: '',
     coverImage: '',
     content: '',
-  });
+  };
+  const [articleForm, setArticleForm] = React.useState(emptyArticleForm);
   const [articleSuccess, setArticleSuccess] = React.useState(false);
+  const [editingArticleId, setEditingArticleId] = React.useState(null);
+  const [copiedArticleId, setCopiedArticleId] = React.useState(null);
+  const [commentReplies, setCommentReplies] = React.useState({});
+  const [replySavingId, setReplySavingId] = React.useState(null);
 
   const [leads, setLeads] = React.useState([]);
 
@@ -320,12 +325,92 @@ export const AdminPortal = ({
     }
   };
 
+  const handleStartEditArticle = (art) => {
+    setEditingArticleId(art.id);
+    setArticleForm({
+      title: art.title || '',
+      category: art.category || 'Health & Medicine',
+      authorName: art.authorName || '',
+      authorCredential: art.authorCredential || '',
+      authorRole: art.authorRole || 'verified-doctor',
+      authorBio: art.authorBio || '',
+      coverImage: art.coverImage || '',
+      content: art.content || '',
+    });
+    setActiveTab('write');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCancelEditArticle = () => {
+    setEditingArticleId(null);
+    setArticleForm(emptyArticleForm);
+  };
+
+  const handleCopyArticleLink = (articleId) => {
+    const url = `${window.location.origin}/#article-${articleId}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+      } catch (err) {}
+      document.body.removeChild(ta);
+    }
+    setCopiedArticleId(articleId);
+    setTimeout(() => setCopiedArticleId(null), 2500);
+  };
+
   const handlePublishArticle = async (e) => {
     e.preventDefault();
     const wordCount = articleForm.content.split(/\s+/).length;
     const status = role === 'admin' ? 'approved' : 'pending';
     const readTime = `${Math.max(1, Math.ceil(wordCount / 180))} min`;
     const pubDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    if (editingArticleId) {
+      const updatePayload = {
+        title: articleForm.title.trim(),
+        category: articleForm.category,
+        author_name: articleForm.authorName.trim(),
+        author_credential: articleForm.authorCredential.trim(),
+        author_role: articleForm.authorRole,
+        author_bio: articleForm.authorBio?.trim() || null,
+        read_time: readTime,
+        cover_image: articleForm.coverImage.trim(),
+        content: articleForm.content.trim(),
+      };
+      try {
+        await supabase.from('articles').update(updatePayload).eq('id', editingArticleId);
+      } catch (err) {}
+
+      onUpdateArticles(
+        articles.map((a) =>
+          a.id === editingArticleId
+            ? {
+                ...a,
+                title: updatePayload.title,
+                category: updatePayload.category,
+                authorName: updatePayload.author_name,
+                authorCredential: updatePayload.author_credential,
+                authorRole: updatePayload.author_role,
+                authorBio: updatePayload.author_bio || '',
+                readTime: updatePayload.read_time,
+                coverImage: updatePayload.cover_image,
+                content: updatePayload.content,
+              }
+            : a
+        )
+      );
+      setEditingArticleId(null);
+      setArticleForm(emptyArticleForm);
+      setArticleSuccess(true);
+      setTimeout(() => setArticleSuccess(false), 4000);
+      return;
+    }
 
     let savedArt = {
       id: Date.now(),
@@ -370,18 +455,47 @@ export const AdminPortal = ({
         tag: `article-${savedArt.id}`,
       });
     }
-    setArticleForm({
-      title: '',
-      category: 'Health & Medicine',
-      authorName: '',
-      authorCredential: '',
-      authorRole: 'verified-doctor',
-      authorBio: '',
-      coverImage: '',
-      content: '',
-    });
+    setArticleForm(emptyArticleForm);
     setArticleSuccess(true);
     setTimeout(() => setArticleSuccess(false), 4000);
+  };
+
+  const handleSaveCommentReply = async (articleId, commentId) => {
+    const replyText = (commentReplies[commentId] || '').trim();
+    if (!replyText) return;
+    setReplySavingId(commentId);
+    try {
+      await supabase.from('article_comments').update({ author_reply: replyText }).eq('id', commentId);
+    } catch (err) {}
+    onUpdateArticles(
+      articles.map((a) =>
+        a.id === articleId
+          ? {
+              ...a,
+              comments: (a.comments || []).map((c) => (c.id === commentId ? { ...c, authorReply: replyText } : c)),
+            }
+          : a
+      )
+    );
+    setCommentReplies((prev) => ({ ...prev, [commentId]: '' }));
+    setReplySavingId(null);
+  };
+
+  const handleDeleteComment = async (articleId, commentId) => {
+    if (!window.confirm('Delete this reader comment permanently?')) return;
+    try {
+      await supabase.from('article_comments').delete().eq('id', commentId);
+    } catch (err) {}
+    onUpdateArticles(
+      articles.map((a) =>
+        a.id === articleId
+          ? {
+              ...a,
+              comments: (a.comments || []).filter((c) => c.id !== commentId),
+            }
+          : a
+      )
+    );
   };
 
   const handleApproveArticle = async (articleId) => {
@@ -861,12 +975,15 @@ export const AdminPortal = ({
         {role === 'admin' && (
           <>
             <button
-              onClick={() => setActiveTab('moderation')}
+              onClick={() => {
+                loadAdminPrivateData();
+                setActiveTab('moderation');
+              }}
               className={`px-4 py-2 rounded-xl text-sm font-bold transition-all relative ${
                 activeTab === 'moderation' ? 'bg-blue-600 text-white shadow' : 'bg-white border text-slate-600'
               }`}
             >
-              ⚖️ Review Articles ({articles.filter((a) => a.status === 'pending').length})
+              ⚖️ Review Articles &amp; Comments ({articles.filter((a) => a.status === 'pending').length})
               {articles.filter((a) => a.status === 'pending').length > 0 && <span className="ml-1.5 w-2 h-2 rounded-full bg-red-500 inline-block animate-ping" />}
             </button>
             <button
@@ -913,23 +1030,41 @@ export const AdminPortal = ({
       </div>
 
       {activeTab === 'write' && (
-        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
-          <h3 className="text-xl font-bold text-slate-900 mb-1">
-            {role === 'admin' ? 'Publish a Medical or Tech Article' : 'Submit an Article for Editorial Review'}
-          </h3>
-          <p className="text-xs text-slate-500 mb-4">
-            {role === 'admin'
-              ? 'As an Administrator, articles you publish go live immediately.'
-              : 'Submitted articles are verified by the AQMedTech Editorial Board before appearing on the public feed.'}
-          </p>
-
-          {articleSuccess && (
-            <div className="mb-4 p-3 bg-green-50 text-green-700 text-xs font-bold rounded-xl border border-green-200">
-              {role === 'admin'
-                ? '🎉 Article published successfully! It is now live in the News Hub.'
-                : '🎉 Article submitted successfully! It has been placed in the Admin review queue for approval.'}
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-between gap-3 mb-1">
+              <h3 className="text-xl font-bold text-slate-900">
+                {editingArticleId
+                  ? '✏️ Edit Published Article'
+                  : role === 'admin'
+                    ? 'Publish a Medical or Tech Article'
+                    : 'Submit an Article for Editorial Review'}
+              </h3>
+              {editingArticleId && (
+                <button
+                  type="button"
+                  onClick={handleCancelEditArticle}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600"
+                >
+                  Cancel Edit
+                </button>
+              )}
             </div>
-          )}
+            <p className="text-xs text-slate-500 mb-4">
+              {editingArticleId
+                ? 'Update the headline, cover image, author details, or body text below and save.'
+                : role === 'admin'
+                  ? 'As an Administrator, articles you publish go live immediately.'
+                  : 'Submitted articles are verified by the AQMedTech Editorial Board before appearing on the public feed.'}
+            </p>
+
+            {articleSuccess && (
+              <div className="mb-4 p-3 bg-green-50 text-green-700 text-xs font-bold rounded-xl border border-green-200">
+                {role === 'admin'
+                  ? '🎉 Article saved and live in the News Hub!'
+                  : '🎉 Article submitted successfully! It has been placed in the Admin review queue for approval.'}
+              </div>
+            )}
           <form onSubmit={handlePublishArticle} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-600 mb-1">Article Headline *</label>
@@ -1058,58 +1193,228 @@ export const AdminPortal = ({
               />
             </div>
             <button type="submit" className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow">
-              {role === 'admin' ? 'Publish Article Instantly 🚀' : 'Submit Article for Review 📤'}
+              {editingArticleId
+                ? 'Save Article Changes ✅'
+                : role === 'admin'
+                  ? 'Publish Article Instantly 🚀'
+                  : 'Submit Article for Review 📤'}
             </button>
           </form>
+        </div>
+
+        {role === 'admin' && (
+          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  📚 Published Articles ({articles.filter((a) => a.status === 'approved' || !a.status).length})
+                </h3>
+                <p className="text-xs text-slate-500">Copy direct article links for WhatsApp status, or edit and remove published articles.</p>
+              </div>
+            </div>
+
+            {articles.filter((a) => a.status === 'approved' || !a.status).length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-6">No published articles yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {articles
+                  .filter((a) => a.status === 'approved' || !a.status)
+                  .map((art) => (
+                    <div
+                      key={art.id}
+                      className="p-4 rounded-xl border border-slate-200 hover:border-blue-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-3 flex-1 min-w-0">
+                        {art.coverImage && (
+                          <img
+                            src={art.coverImage}
+                            alt={art.title}
+                            className="w-16 h-12 rounded-lg object-cover border border-slate-200 shrink-0 hidden sm:block"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">{art.category}</span>
+                            <span className="text-[11px] text-slate-400">{art.date}</span>
+                          </div>
+                          <h4 className="font-bold text-slate-900 text-sm truncate">{art.title}</h4>
+                          <p className="text-xs text-slate-500 truncate">
+                            By {art.authorName} {art.authorCredential ? `(${art.authorCredential})` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyArticleLink(art.id)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                            copiedArticleId === art.id
+                              ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {copiedArticleId === art.id ? '✅ Copied!' : '🔗 Copy Link'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditArticle(art)}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200"
+                        >
+                          ✏️ Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Delete "${art.title}" permanently?`)) {
+                              handleRejectArticle(art.id);
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+        )}
         </div>
       )}
 
       {activeTab === 'moderation' && role === 'admin' && (
-        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
-          <h3 className="text-xl font-bold text-slate-900 mb-1">Article Review &amp; Editorial Queue</h3>
-          <p className="text-xs text-slate-500 mb-6">Review doctor and contributor submissions before they appear in the public feed.</p>
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+            <h3 className="text-xl font-bold text-slate-900 mb-1">Article Review &amp; Editorial Queue</h3>
+            <p className="text-xs text-slate-500 mb-6">Review doctor and contributor submissions before they appear in the public feed.</p>
 
-          {articles.filter((a) => a.status === 'pending').length === 0 ? (
-            <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-2xl">
-              <div className="text-3xl mb-2">✅</div>
-              <p className="text-sm font-semibold text-slate-700">All submissions are reviewed!</p>
-              <p className="text-xs text-slate-400 mt-1">When a writer submits a new article, it will appear here for your one-click approval.</p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {articles
-                .filter((a) => a.status === 'pending')
-                .map((art) => (
-                  <div key={art.id} className="p-5 rounded-2xl border border-amber-200 bg-amber-50/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900 uppercase">Pending Review</span>
-                        <span className="text-xs text-slate-400 font-semibold">{art.category}</span>
+            {articles.filter((a) => a.status === 'pending').length === 0 ? (
+              <div className="text-center py-12 border-2 border-dashed border-slate-200 rounded-2xl">
+                <div className="text-3xl mb-2">✅</div>
+                <p className="text-sm font-semibold text-slate-700">All submissions are reviewed!</p>
+                <p className="text-xs text-slate-400 mt-1">When a writer submits a new article, it will appear here for your one-click approval.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {articles
+                  .filter((a) => a.status === 'pending')
+                  .map((art) => (
+                    <div key={art.id} className="p-5 rounded-2xl border border-amber-200 bg-amber-50/50 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900 uppercase">Pending Review</span>
+                          <span className="text-xs text-slate-400 font-semibold">{art.category}</span>
+                        </div>
+                        <h4 className="font-bold text-slate-900 text-base mb-1">{art.title}</h4>
+                        <p className="text-xs text-slate-600 mb-2">
+                          By <strong className="text-slate-800">{art.authorName}</strong> ({art.authorCredential})
+                        </p>
+                        <p className="text-xs text-slate-500 line-clamp-2 max-w-2xl">{art.content}</p>
                       </div>
-                      <h4 className="font-bold text-slate-900 text-base mb-1">{art.title}</h4>
-                      <p className="text-xs text-slate-600 mb-2">
-                        By <strong className="text-slate-800">{art.authorName}</strong> ({art.authorCredential})
-                      </p>
-                      <p className="text-xs text-slate-500 line-clamp-2 max-w-2xl">{art.content}</p>
+                      <div className="flex items-center gap-2 w-full md:w-auto">
+                        <button
+                          onClick={() => handleApproveArticle(art.id)}
+                          className="flex-1 md:flex-none px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow"
+                        >
+                          ✅ Approve &amp; Publish
+                        </button>
+                        <button
+                          onClick={() => handleRejectArticle(art.id)}
+                          className="flex-1 md:flex-none px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-bold"
+                        >
+                          Reject / Delete
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 w-full md:w-auto">
-                      <button
-                        onClick={() => handleApproveArticle(art.id)}
-                        className="flex-1 md:flex-none px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-xl text-xs font-bold shadow"
-                      >
-                        ✅ Approve &amp; Publish
-                      </button>
-                      <button
-                        onClick={() => handleRejectArticle(art.id)}
-                        className="flex-1 md:flex-none px-4 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded-xl text-xs font-bold"
-                      >
-                        Reject / Delete
-                      </button>
+                  ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
+            {(() => {
+              const allComments = articles.flatMap((art) =>
+                (art.comments || []).map((c) => ({
+                  ...c,
+                  articleId: art.id,
+                  articleTitle: art.title,
+                }))
+              );
+              return (
+                <>
+                  <h3 className="text-xl font-bold text-slate-900 mb-1">
+                    💬 Reader Comments &amp; Verified Replies ({allComments.length})
+                  </h3>
+                  <p className="text-xs text-slate-500 mb-6">
+                    Reply to reader questions with a Verified Author Response or delete spam comments.
+                  </p>
+                  {allComments.length === 0 ? (
+                    <div className="text-center py-10 border-2 border-dashed border-slate-200 rounded-2xl">
+                      <p className="text-sm font-semibold text-slate-700">No reader comments yet.</p>
+                      <p className="text-xs text-slate-400 mt-1">Questions and comments left on articles will appear here.</p>
                     </div>
-                  </div>
-                ))}
-            </div>
-          )}
+                  ) : (
+                    <div className="space-y-4">
+                      {allComments.map((c) => (
+                        <div key={`${c.articleId}-${c.id}`} className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100">
+                                📰 {c.articleTitle}
+                              </span>
+                              <div className="mt-1.5 flex items-center gap-2">
+                                <span className="font-bold text-sm text-slate-900">{c.name}</span>
+                                <span className="text-[11px] text-slate-400">{c.date}</span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(c.articleId, c.id)}
+                              className="self-start sm:self-auto px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200"
+                            >
+                              Delete
+                            </button>
+                          </div>
+
+                          <p className="text-sm text-slate-700 bg-white p-3 rounded-xl border border-slate-200">{c.text}</p>
+
+                          {c.authorReply && (
+                            <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-xs text-slate-700">
+                              <span className="font-bold text-teal-800 block mb-0.5">✓ Current Verified Author Response:</span>
+                              {c.authorReply}
+                            </div>
+                          )}
+
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              placeholder={c.authorReply ? 'Write an updated verified reply...' : 'Write a verified author reply...'}
+                              value={commentReplies[c.id] || ''}
+                              onChange={(e) => setCommentReplies((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                              className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs bg-white focus:border-blue-500 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={replySavingId === c.id || !(commentReplies[c.id] || '').trim()}
+                              onClick={() => handleSaveCommentReply(c.articleId, c.id)}
+                              className="px-4 py-2 rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white shadow-sm whitespace-nowrap"
+                            >
+                              {replySavingId === c.id
+                                ? 'Saving...'
+                                : c.authorReply
+                                  ? '✅ Update Reply'
+                                  : '✅ Save Verified Reply'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
         </div>
       )}
 
